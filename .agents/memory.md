@@ -78,6 +78,21 @@ user confirms a lasting preference, project decision, or important current state
   outside proxy.ts guard); unset key => 503. User chose single-message WA
   sending only: no batch tool, skips OPTED_OUT/doNotContact, 30 sends/day cap,
   60 req/min. Tests in `tests/api/mcp.test.ts`.
+- On 2026-12-19, started a self-hosted WhatsApp gateway (Phase 1, MFWEB's own
+  number) in `wa-gateway/`: open-wa v5.15.2 Easy API CLI + official
+  `@open-wa/integration-webhook` plugin, Docker (Debian Chromium, `mem_limit`
+  1200m), config in `wa.config.cjs`. No custom server code. Targets the user's
+  VPS (4 CPU / 4 GB RAM, already running other programs; was down/unreachable
+  on port 22 at the time, so NOT deployed yet). Next.js: `sendWA()` uses the
+  gateway when `WA_PROVIDER=gateway` and falls back to Fonnte; broadcasts
+  (`sendWABatch*`) still use Fonnte. Inbound webhook
+  `/api/webhooks/wa-gateway` (header `x-webhook-secret`, fail-closed) shares
+  opt-in/out logic with Fonnte via `lib/waInbound.ts`. open-wa v5 event names
+  are dotted (`session.state.changed`, confirmed in a local smoke run).
+  open-wa `/health` and `/qr` are unauthenticated: expose only via Caddy that
+  requires `X-API-Key` (see `wa-gateway/README.md`). Phase 2 (multi-tenant
+  product) is deferred until Phase 1 is stable; license is Hippocratic + Do Not
+  Harm 1.1, review before reselling.
 
 ## Current Focus
 

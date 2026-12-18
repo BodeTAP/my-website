@@ -1,0 +1,70 @@
+import { timingSafeEqual } from "node:crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { handleInboundText } from "@/lib/waInbound";
+import { sendWA } from "@/lib/whatsapp";
+
+// Envelope sent by @open-wa/integration-webhook (wa-gateway/).
+type Envelope = { event?: string; payload?: unknown };
+type WaMessage = { from?: string; body?: string; fromMe?: boolean; isGroupMsg?: boolean; type?: string };
+
+// open-wa uses both legacy (onMessage) and v5 (message.received) event names.
+const MESSAGE_EVENTS = new Set(["message", "onMessage", "message.received"]);
+const LOGOUT_EVENTS = new Set(["logout", "onLogout", "session.logout"]);
+
+function secretMatches(req: NextRequest): boolean {
+  const expected = process.env.WA_GATEWAY_WEBHOOK_SECRET;
+  const provided = req.headers.get("x-webhook-secret");
+  if (!expected || !provided) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Payload is either the message itself or `{ ctx, message }`. */
+function extractMessage(payload: unknown): WaMessage | null {
+  if (!payload || typeof payload !== "object") return null;
+  const p = payload as Record<string, unknown>;
+  const msg = p.message && typeof p.message === "object" ? p.message : p;
+  return msg as WaMessage;
+}
+
+export async function POST(req: NextRequest) {
+  if (!process.env.WA_GATEWAY_WEBHOOK_SECRET) {
+    return NextResponse.json({ ok: false, error: "Gateway webhook not configured" }, { status: 503 });
+  }
+  if (!secretMatches(req)) {
+    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const { event, payload } = (await req.json()) as Envelope;
+
+    if (event && LOGOUT_EVENTS.has(event)) {
+      console.error("[WA Gateway Webhook] Session logged out — scan QR again on the VPS");
+      const adminPhone = process.env.ADMIN_WHATSAPP_NUMBER;
+      // sendWA falls back to Fonnte, which still works while the gateway is logged out.
+      if (adminPhone) await sendWA(adminPhone, "⚠️ WA Gateway logout. Scan ulang QR di VPS (docker compose logs -f).");
+      return NextResponse.json({ ok: true, handled: "logout" });
+    }
+
+    if (!event || !MESSAGE_EVENTS.has(event)) {
+      return NextResponse.json({ ok: true, ignored: event ?? "unknown" });
+    }
+
+    const msg = extractMessage(payload);
+    const text = typeof msg?.body === "string" ? msg.body.trim() : "";
+    const from = typeof msg?.from === "string" ? msg.from : "";
+
+    // Only 1:1 text from phone-number chats; @lid/@g.us senders can't be matched to a lead.
+    if (!msg || msg.fromMe || msg.isGroupMsg || (msg.type && msg.type !== "chat") || !text || !from.endsWith("@c.us")) {
+      return NextResponse.json({ ok: true, ignored: "not_1to1_text" });
+    }
+
+    return NextResponse.json(
+      await handleInboundText({ text, sender: from, deviceNumber: "", source: "wa_gateway", logTag: "WA Gateway Webhook" }),
+    );
+  } catch (err) {
+    console.error("[WA Gateway Webhook]", err);
+    return NextResponse.json({ ok: false }, { status: 500 });
+  }
+}

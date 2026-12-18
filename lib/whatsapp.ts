@@ -18,20 +18,43 @@ export function normalizePhone(raw: string): string {
   return n;
 }
 
-/** Send a WhatsApp message via Fonnte. Returns true on success.
+/** Send via the self-hosted open-wa gateway (wa-gateway/). Returns true on success. */
+async function sendViaGateway(phone: string, message: string): Promise<boolean> {
+  const url = process.env.WA_GATEWAY_URL?.replace(/\/$/, "");
+  const key = process.env.WA_GATEWAY_API_KEY;
+  if (!url || !key) {
+    console.error("[WA Gateway] WA_GATEWAY_URL / WA_GATEWAY_API_KEY belum dikonfigurasi");
+    return false;
+  }
+
+  try {
+    const res = await fetch(`${url}/api/sendText`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-API-Key": key },
+      body: JSON.stringify({ to: `${phone}@c.us`, content: message }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const data = (await res.json().catch(() => null)) as { success?: boolean } | null;
+    if (!res.ok || !data?.success) {
+      console.error("[WA Gateway] error:", res.status, JSON.stringify(data));
+      return false;
+    }
+    console.log("[WA Gateway] Terkirim ke", phone);
+    return true;
+  } catch (err) {
+    console.error("[WA Gateway] Fetch error:", err);
+    return false;
+  }
+}
+
+/** Send a WhatsApp message. Uses the self-hosted gateway when WA_PROVIDER=gateway,
+ *  falling back to Fonnte if the gateway fails. Returns true on success.
  *  Pass apiKey explicitly for bulk sends (pre-fetched via getFonnteKey from lib/getFonnteKey). */
 export async function sendWA(
   to: string,
   message: string,
   apiKey?: string,
 ): Promise<boolean> {
-  // Fallback to DB key if not provided and env var is missing
-  const key = apiKey ?? (await getFonnteKey());
-
-  if (!key) {
-    console.error("[WA] FONNTE_API_KEY belum dikonfigurasi (cek env var atau database SiteSetting)");
-    return false;
-  }
   if (!to?.trim()) {
     console.warn("[WA] Nomor tujuan kosong — pesan tidak dikirim");
     return false;
@@ -40,6 +63,18 @@ export async function sendWA(
   const phone = normalizePhone(to);
   if (phone.length < 10) {
     console.error("[WA] Nomor tidak valid setelah normalisasi:", phone);
+    return false;
+  }
+
+  if (process.env.WA_PROVIDER === "gateway" && (await sendViaGateway(phone, message))) {
+    return true;
+  }
+
+  // Fallback to DB key if not provided and env var is missing
+  const key = apiKey ?? (await getFonnteKey());
+
+  if (!key) {
+    console.error("[WA] FONNTE_API_KEY belum dikonfigurasi (cek env var atau database SiteSetting)");
     return false;
   }
 

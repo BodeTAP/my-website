@@ -1,0 +1,17 @@
+services:
+  wa-gateway:
+    build: .
+    container_name: wa-gateway
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:8080:8080" # loopback only; Caddy in front handles public HTTPS + auth
+    volumes:
+      - wa-session:/data
+    mem_limit: 1200m # protects the other programs on the VPS if Chromium leaks
+    memswap_limit: 1500m
+    shm_size: 256m # Chromium crashes with Docker's default 64MB /dev/shm
+    cpus: 1.5
+
+volumes:
+  wa-session:

@@ -1,0 +1,87 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+vi.mock("@/lib/waInbound", () => ({
+  handleInboundText: vi.fn(async () => ({ ok: true, optedIn: true })),
+}));
+
+vi.mock("@/lib/whatsapp", () => ({
+  sendWA: vi.fn(async () => true),
+}));
+
+import { NextRequest } from "next/server";
+import { POST } from "@/app/api/webhooks/wa-gateway/route";
+import { handleInboundText } from "@/lib/waInbound";
+import { sendWA } from "@/lib/whatsapp";
+
+const SECRET = "test-secret-123";
+
+function makeRequest(body: unknown, secret: string | null = SECRET) {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (secret) headers["x-webhook-secret"] = secret;
+  return new NextRequest("http://localhost/api/webhooks/wa-gateway", {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+}
+
+const textMessage = {
+  from: "6281234567890@c.us",
+  body: "YA",
+  fromMe: false,
+  isGroupMsg: false,
+  type: "chat",
+};
+
+describe("POST /api/webhooks/wa-gateway", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("WA_GATEWAY_WEBHOOK_SECRET", SECRET);
+    vi.stubEnv("ADMIN_WHATSAPP_NUMBER", "6280000000000");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("returns 503 when the secret is not configured", async () => {
+    vi.stubEnv("WA_GATEWAY_WEBHOOK_SECRET", "");
+    const res = await POST(makeRequest({ event: "message", payload: textMessage }));
+    expect(res.status).toBe(503);
+  });
+
+  it("rejects missing or wrong secret", async () => {
+    expect((await POST(makeRequest({}, null))).status).toBe(401);
+    expect((await POST(makeRequest({}, "wrong-secret-xyz"))).status).toBe(401);
+    expect(handleInboundText).not.toHaveBeenCalled();
+  });
+
+  it.each(["message", "onMessage", "message.received"])("handles %s events (flat and {message} payloads)", async (event) => {
+    await POST(makeRequest({ event, payload: textMessage }));
+    await POST(makeRequest({ event, payload: { ctx: {}, message: textMessage } }));
+    expect(handleInboundText).toHaveBeenCalledTimes(2);
+    expect(handleInboundText).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "YA", sender: "6281234567890@c.us", source: "wa_gateway" }),
+    );
+  });
+
+  it.each([
+    ["own message", { ...textMessage, fromMe: true }],
+    ["group message", { ...textMessage, isGroupMsg: true }],
+    ["media", { ...textMessage, type: "image" }],
+    ["lid sender", { ...textMessage, from: "123456789@lid" }],
+    ["empty body", { ...textMessage, body: "  " }],
+  ])("ignores %s", async (_label, payload) => {
+    const res = await POST(makeRequest({ event: "message", payload }));
+    expect(res.status).toBe(200);
+    expect(handleInboundText).not.toHaveBeenCalled();
+  });
+
+  it("ignores unrelated events", async () => {
+    const res = await POST(makeRequest({ event: "ack.changed", payload: {} }));
+    expect(await res.json()).toMatchObject({ ignored: "ack.changed" });
+    expect(handleInboundText).not.toHaveBeenCalled();
+  });
+
+  it("alerts the admin on logout", async () => {
+    await POST(makeRequest({ event: "session.logout", payload: {} }));
+    expect(sendWA).toHaveBeenCalledWith("6280000000000", expect.stringContaining("logout"));
+  });
+});
