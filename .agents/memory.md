@@ -71,6 +71,13 @@ user confirms a lasting preference, project decision, or important current state
   section only renders for files that exist. On `/layanan` the last regular
   card spans 2 columns when the regular-card count is odd; the final entry in
   `services` is always the dark enterprise card.
+- On 2026-12-19, added remote MCP endpoint `app/api/mcp/route.ts` (stateless,
+  `@modelcontextprotocol/sdk` WebStandard transport) exposing Lead Finder to
+  Claude: `search_leads`, `save_lead`, `list_leads`, `update_lead`,
+  `send_whatsapp`. Auth is only `Authorization: Bearer $MCP_API_KEY` (route is
+  outside proxy.ts guard); unset key => 503. User chose single-message WA
+  sending only: no batch tool, skips OPTED_OUT/doNotContact, 30 sends/day cap,
+  60 req/min. Tests in `tests/api/mcp.test.ts`.
 
 ## Current Focus
 
