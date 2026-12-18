@@ -19,30 +19,37 @@ export async function rateLimit(
   windowMs: number,
 ): Promise<{ allowed: boolean; remaining: number; retryAfterMs: number }> {
   if (redis) {
-    const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
-    const current = await redis.incr(key);
-    // Set TTL only on first request so the window doesn't reset on every hit.
-    if (current === 1) {
-      await redis.expire(key, windowSec);
-    } else {
-      // Self-heal: if a previous expire call was lost (network blip between
-      // incr/expire), the key would have no TTL and lock the user out forever.
-      // Re-apply the window whenever we find a key without an expiry.
-      const ttl = await redis.ttl(key);
-      if (ttl < 0) await redis.expire(key, windowSec);
-    }
+    try {
+      const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
+      const current = await redis.incr(key);
+      // Set TTL only on first request so the window doesn't reset on every hit.
+      if (current === 1) {
+        await redis.expire(key, windowSec);
+      } else {
+        // Self-heal: if a previous expire call was lost (network blip between
+        // incr/expire), the key would have no TTL and lock the user out forever.
+        // Re-apply the window whenever we find a key without an expiry.
+        const ttl = await redis.ttl(key);
+        if (ttl < 0) await redis.expire(key, windowSec);
+      }
 
-    if (current > limit) {
-      const ttl = await redis.ttl(key);
-      // ttl === -1 → key has no expiry (should have been healed above); use the
-      // full window as a safe fallback rather than 0 (which implies "retry now").
-      const retrySec = ttl >= 0 ? ttl : windowSec;
-      return { allowed: false, remaining: 0, retryAfterMs: retrySec * 1000 };
+      if (current > limit) {
+        const ttl = await redis.ttl(key);
+        // ttl === -1 → key has no expiry (should have been healed above); use the
+        // full window as a safe fallback rather than 0 (which implies "retry now").
+        const retrySec = ttl >= 0 ? ttl : windowSec;
+        return { allowed: false, remaining: 0, retryAfterMs: retrySec * 1000 };
+      }
+      return { allowed: true, remaining: limit - current, retryAfterMs: 0 };
+    } catch (err) {
+      // A Redis outage (bad creds, archived DB, network) must not take down every
+      // rate-limited route (contact, payments, tools). Degrade to the per-instance
+      // in-memory limiter below and keep logging so the outage is visible.
+      console.error("[rateLimit] Redis unavailable, using in-memory fallback:", err);
     }
-    return { allowed: true, remaining: limit - current, retryAfterMs: 0 };
   }
 
-  // Fallback: in-memory (local dev only)
+  // Fallback: in-memory (local dev, or Redis outage)
   const now = Date.now();
   const entry = store.get(key);
   if (!entry || now > entry.resetAt) {
