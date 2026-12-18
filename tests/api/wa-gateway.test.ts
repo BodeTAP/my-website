@@ -62,6 +62,17 @@ describe("POST /api/webhooks/wa-gateway", () => {
     );
   });
 
+  it("resolves the phone number when `from` is a privacy @lid id", async () => {
+    // Shape observed from a real open-wa v5 session.
+    const lidMessage = {
+      ...textMessage,
+      from: "84576596660477@lid",
+      sender: { id: "6282221682343@c.us", phoneNumber: "6282221682343@c.us" },
+    };
+    await POST(makeRequest({ event: "message.received", payload: lidMessage }));
+    expect(handleInboundText).toHaveBeenCalledWith(expect.objectContaining({ sender: "6282221682343@c.us" }));
+  });
+
   it.each([
     ["own message", { ...textMessage, fromMe: true }],
     ["group message", { ...textMessage, isGroupMsg: true }],

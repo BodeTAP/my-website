@@ -81,20 +81,25 @@ user confirms a lasting preference, project decision, or important current state
 - On 2026-12-19, started a self-hosted WhatsApp gateway (Phase 1, MFWEB's own
   number), now its own repo at `C:\Users\Pongo\Desktop\mfweb\wa-gateway`
   (moved out of this repo on 2026-12-19 for separate deploy/license/product
-  lifecycle; no GitHub remote yet): open-wa v5.15.2 Easy API CLI + official
-  `@open-wa/integration-webhook` plugin, Docker (Debian Chromium, `mem_limit`
-  1200m), config in `wa.config.cjs`. No custom server code. Targets the user's
-  VPS (4 CPU / 4 GB RAM, already running other programs; was down/unreachable
-  on port 22 at the time, so NOT deployed yet). Next.js: `sendWA()` uses the
-  gateway when `WA_PROVIDER=gateway` and falls back to Fonnte; broadcasts
-  (`sendWABatch*`) still use Fonnte. Inbound webhook
-  `/api/webhooks/wa-gateway` (header `x-webhook-secret`, fail-closed) shares
-  opt-in/out logic with Fonnte via `lib/waInbound.ts`. open-wa v5 event names
-  are dotted (`session.state.changed`, confirmed in a local smoke run).
-  open-wa `/health` and `/qr` are unauthenticated: expose only via Caddy that
-  requires `X-API-Key` (see the gateway repo's README). Phase 2 (multi-tenant
-  product) is deferred until Phase 1 is stable; license is Hippocratic + Do Not
-  Harm 1.1, review before reselling.
+  lifecycle; private GitHub repo BodeTAP/wa-gateway). Engine is Baileys 7.2.4
+  (MIT, no browser, ~100 MB RAM) in a small `server.mjs` with SQLite session
+  (`node:sqlite`, Docker volume, `mem_limit` 384m). open-wa v5.15.2 was tried
+  first and DROPPED on 2026-12-19: its session never saved
+  (`session_checkpoint_save_failed` / `INCOMPLETE_NATIVE_IDENTITY`
+  `migration.lidMigrated`), so every restart needed a QR re-scan. Baileys was
+  verified locally: send, receive, and restart without re-scan all work.
+  Gateway API: `POST /api/sendText {to, content}` + `GET /qr` (both
+  `X-API-Key`), public `GET /health`. Webhook events `message.received`
+  (payload `from`/`sender.id` as `628…@c.us`) and `session.logout`.
+  WhatsApp often hides senders behind privacy `@lid` ids; the gateway resolves
+  them to phone numbers, and the Next.js route also reads
+  `sender.phoneNumber`. Targets the user's VPS (4 CPU / 4 GB RAM, already
+  running other programs; was down/unreachable on port 22, so NOT deployed
+  yet). Next.js: `sendWA()` uses the gateway when `WA_PROVIDER=gateway` and
+  falls back to Fonnte; broadcasts (`sendWABatch*`) still use Fonnte. Inbound
+  webhook `/api/webhooks/wa-gateway` (header `x-webhook-secret`, fail-closed)
+  shares opt-in/out logic with Fonnte via `lib/waInbound.ts`. Phase 2
+  (multi-tenant product) is deferred until Phase 1 is stable.
 
 ## Current Focus
 

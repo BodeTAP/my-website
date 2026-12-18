@@ -5,7 +5,14 @@ import { sendWA } from "@/lib/whatsapp";
 
 // Envelope sent by @open-wa/integration-webhook (wa-gateway/).
 type Envelope = { event?: string; payload?: unknown };
-type WaMessage = { from?: string; body?: string; fromMe?: boolean; isGroupMsg?: boolean; type?: string };
+type WaMessage = {
+  from?: string;
+  body?: string;
+  fromMe?: boolean;
+  isGroupMsg?: boolean;
+  type?: string;
+  sender?: { id?: string; phoneNumber?: string };
+};
 
 // open-wa uses both legacy (onMessage) and v5 (message.received) event names.
 const MESSAGE_EVENTS = new Set(["message", "onMessage", "message.received"]);
@@ -26,6 +33,13 @@ function extractMessage(payload: unknown): WaMessage | null {
   const p = payload as Record<string, unknown>;
   const msg = p.message && typeof p.message === "object" ? p.message : p;
   return msg as WaMessage;
+}
+
+/** Phone chat id (`628…@c.us`). WhatsApp often sends `from` as a privacy `@lid`
+ *  id; the real number is then in `sender.phoneNumber` / `sender.id`. */
+function senderPhoneId(msg: WaMessage): string | null {
+  const candidates = [msg.from, msg.sender?.phoneNumber, msg.sender?.id];
+  return candidates.find((id): id is string => typeof id === "string" && id.endsWith("@c.us")) ?? null;
 }
 
 export async function POST(req: NextRequest) {
@@ -53,10 +67,10 @@ export async function POST(req: NextRequest) {
 
     const msg = extractMessage(payload);
     const text = typeof msg?.body === "string" ? msg.body.trim() : "";
-    const from = typeof msg?.from === "string" ? msg.from : "";
+    const from = msg ? senderPhoneId(msg) : null;
 
-    // Only 1:1 text from phone-number chats; @lid/@g.us senders can't be matched to a lead.
-    if (!msg || msg.fromMe || msg.isGroupMsg || (msg.type && msg.type !== "chat") || !text || !from.endsWith("@c.us")) {
+    // Only 1:1 text with a resolvable phone number (a bare @lid can't be matched to a lead).
+    if (!msg || msg.fromMe || msg.isGroupMsg || (msg.type && msg.type !== "chat") || !text || !from) {
       return NextResponse.json({ ok: true, ignored: "not_1to1_text" });
     }
 
