@@ -13,7 +13,10 @@ import {
   Zap,
   Shield,
   LayoutDashboard,
+  Mic,
 } from "lucide-react";
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { Button } from "@/components/ui/button";
 import {
   FadeUp,
@@ -479,7 +482,97 @@ const services: Record<string, ServiceData> = {
       { num: "60", label: "Hari garansi bug" },
     ],
   },
+
+  "voice-over": {
+    slug: "voice-over",
+    title: "Voice Over Iklan",
+    metaTitle: "Jasa Voice Over Iklan & Video Promosi | Mulai Rp 100K",
+    metaDesc:
+      "Jasa voice over bahasa Indonesia untuk video promosi, Reels, TikTok, dan iklan. Termasuk naskah, selesai 1x24 jam. Mulai Rp 100 ribu.",
+    heroTitle: "Voice Over Iklan yang Bikin Video Promosi Lebih Menjual",
+    heroSubtitle:
+      "Video tanpa suara gampang di-scroll lewat. Kami buatkan naskah dan suara narasi yang jelas, hangat, dan mengajak penonton bertindak.",
+    badge: "Mulai Rp 100K",
+    icon: Mic,
+    color: "teal",
+    price: "Rp 100.000",
+    priceNote: "Per video sampai 30 detik, termasuk naskah",
+    description:
+      "Suara narasi untuk video promosi produk, iklan media sosial, video profil usaha, sampai pesan sambutan telepon. Anda kirim info produk, kami kirim balik file audio yang siap ditempel ke video.",
+    features: [
+      {
+        title: "Naskah Iklan Dibuatkan",
+        desc: "Tidak perlu pusing menulis. Naskah disusun dengan hook di awal, manfaat produk, dan ajakan beli di akhir.",
+      },
+      {
+        title: "Banyak Pilihan Karakter Suara",
+        desc: "Pria atau wanita, muda atau dewasa, ceria, tegas, atau hangat. Disesuaikan dengan karakter brand Anda.",
+      },
+      {
+        title: "Bahasa Indonesia & Inggris",
+        desc: "Pelafalan bahasa Indonesia yang natural, plus opsi bahasa Inggris untuk pasar luar negeri.",
+      },
+      {
+        title: "Selesai 1x24 Jam",
+        desc: "Cocok untuk kampanye promo yang dikejar waktu. Revisi juga diproses cepat.",
+      },
+      {
+        title: "File Siap Pakai",
+        desc: "Format MP3 atau WAV berkualitas tinggi, siap dimasukkan ke CapCut, Premiere, atau editor video lain.",
+      },
+      {
+        title: "Bisa Dibundel dengan Landing Page",
+        desc: "Iklan video + landing page tujuan dalam satu paket, supaya alur dari iklan sampai chat WhatsApp nyambung.",
+      },
+    ],
+    forWhom: [
+      "UMKM yang rutin posting video promosi di Instagram dan TikTok",
+      "Bisnis yang menjalankan iklan video di Meta atau YouTube",
+      "Usaha yang butuh video profil atau video tutorial produk",
+      "Kantor atau klinik yang butuh pesan sambutan telepon (IVR)",
+    ],
+    deliverables: [
+      "Naskah iklan final",
+      "File audio MP3 & WAV",
+      "2x revisi naskah atau intonasi",
+      "Lisensi pakai untuk keperluan komersial",
+    ],
+    faqs: [
+      {
+        q: "Apakah suaranya dari pengisi suara manusia?",
+        a: "Suara dihasilkan dengan teknologi AI voice generasi terbaru yang dipilih dan diarahkan oleh tim kami, sehingga hasilnya natural namun harganya jauh lebih terjangkau dan waktu pengerjaannya lebih cepat dari rekaman studio.",
+      },
+      {
+        q: "Bagaimana kalau videonya lebih dari 30 detik?",
+        a: "Harga mulai Rp 100.000 untuk sampai 30 detik. Durasi lebih panjang dihitung per 30 detik berikutnya, informasikan durasi video Anda saat konsultasi.",
+      },
+      {
+        q: "Apakah boleh dipakai untuk iklan berbayar?",
+        a: "Boleh. File audio dapat digunakan untuk iklan komersial di media sosial, YouTube, maupun platform iklan lainnya.",
+      },
+      {
+        q: "Apa yang perlu saya kirimkan?",
+        a: "Nama produk atau usaha, poin utama yang ingin disampaikan, promo yang sedang berjalan, dan durasi video. Kalau sudah punya naskah sendiri, juga bisa langsung dikirim.",
+      },
+      {
+        q: "Bisa sekalian diedit ke videonya?",
+        a: "Bisa sebagai layanan tambahan. Kirimkan video mentah Anda, kami sinkronkan suara dan musik latarnya. Diskusikan detailnya via WhatsApp.",
+      },
+    ],
+    stats: [
+      { num: "24j", label: "Selesai" },
+      { num: "2x", label: "Revisi gratis" },
+      { num: "ID/EN", label: "Bahasa" },
+    ],
+  },
 };
+
+// Sample files are dropped into public/audio/ by hand; only list the ones that exist.
+const VO_SAMPLES = [
+  { file: "vo-makanan.mp3", label: "Iklan kuliner" },
+  { file: "vo-promo.mp3", label: "Promo toko" },
+  { file: "vo-properti.mp3", label: "Iklan properti" },
+].filter((s) => existsSync(path.join(process.cwd(), "public", "audio", s.file)));
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -748,6 +841,39 @@ export default async function ServiceDetailPage({ params }: Params) {
       {/* ── Custom Pricing for SEO ────────────────────────── */}
       {slug === "optimasi-seo" && <SEOPricingSection />}
 
+      {/* ── Voice over samples ────────────────────────────── */}
+      {slug === "voice-over" && VO_SAMPLES.length > 0 && (
+        <section className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 bg-white border-b border-slate-200">
+          <div className="max-w-5xl mx-auto">
+            <FadeUp className="text-center mb-10">
+              <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-3">
+                Dengarkan Contoh Hasilnya
+              </h2>
+              <p className="text-slate-600 text-sm sm:text-base">
+                Contoh naskah fiktif, dibuat untuk demonstrasi gaya suara.
+              </p>
+            </FadeUp>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {VO_SAMPLES.map((s) => (
+                <div
+                  key={s.file}
+                  className="rounded-2xl border border-slate-200 bg-[#F8F9FA] p-6"
+                >
+                  <p className="text-slate-900 font-bold text-base mb-4">{s.label}</p>
+                  <audio
+                    controls
+                    preload="none"
+                    src={`/audio/${s.file}`}
+                    className="w-full"
+                    aria-label={`Contoh voice over: ${s.label}`}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* ── FAQ ───────────────────────────────────────────── */}
       <section className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 bg-[#F8F9FA] border-b border-slate-200">
         <div className="max-w-3xl mx-auto">
@@ -830,7 +956,7 @@ export default async function ServiceDetailPage({ params }: Params) {
         <div className="max-w-6xl mx-auto">
           <FadeUp className="mb-8">
             <h3 className="text-slate-900 font-bold text-lg">
-              Layanan Website Lainnya
+              Layanan Lainnya
             </h3>
           </FadeUp>
           <StaggerChildren className="grid grid-cols-2 md:grid-cols-4 gap-4">

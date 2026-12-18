@@ -15,6 +15,7 @@ import {
   MessageCircle,
   Headphones,
   LayoutDashboard,
+  Mic,
   Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -102,6 +103,20 @@ const services = [
     price: "Konsultasi",
   },
   {
+    icon: Mic,
+    title: "Voice Over Iklan",
+    slug: "voice-over",
+    desc: "Suara narasi profesional untuk video promosi, Reels, TikTok, dan iklan Meta/Google. Naskah iklan dibuatkan sekalian.",
+    features: [
+      "Durasi sampai 30 detik per video",
+      "Naskah iklan dibuatkan sesuai produk Anda",
+      "Pilihan suara pria/wanita, Indonesia atau Inggris",
+      "File MP3/WAV siap tempel ke video",
+      "Selesai 1x24 jam, 2x revisi",
+    ],
+    price: "100K",
+  },
+  {
     icon: LayoutDashboard,
     title: "Aplikasi Web Bisnis Custom",
     slug: "aplikasi-web",
@@ -180,6 +195,8 @@ export default function LayananPage() {
           price:
             s.price === "800K"
               ? "800000"
+              : s.price === "100K"
+                ? "100000"
               : s.price === "5,4 Juta"
                 ? "5400000"
                 : s.price === "15 Juta"
@@ -263,10 +280,12 @@ export default function LayananPage() {
           </FadeUp>
 
           <StaggerChildren className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-stretch">
-            {services.slice(0, 4).map((service) => {
+            {services.slice(0, -1).map((service, i, list) => {
               const waText = `Halo MFWEB, saya tertarik dengan layanan ${service.title}. Boleh konsultasi lebih lanjut?`;
+              // Odd card count: let the last card span both columns so no orphan gap.
+              const span = list.length % 2 === 1 && i === list.length - 1;
               return (
-                <StaggerItem key={service.slug} className="h-full">
+                <StaggerItem key={service.slug} className={span ? "h-full lg:col-span-2" : "h-full"}>
                   <HoverCard className="h-full">
                     <div className="rounded-2xl border border-slate-200 bg-white p-7 sm:p-9 h-full flex flex-col shadow-xs hover:border-slate-300 hover:shadow-md transition-all">
                       {/* Card Header */}
@@ -340,9 +359,9 @@ export default function LayananPage() {
             })}
 
             {/* Enterprise Service Card Spanning 2 Columns */}
-            {services[4] &&
+            {services.length > 0 &&
               (() => {
-                const service = services[4];
+                const service = services[services.length - 1];
                 const waText = `Halo MFWEB, saya tertarik dengan layanan Enterprise: ${service.title}. Boleh atur waktu meeting?`;
                 return (
                   <StaggerItem className="lg:col-span-2">

@@ -14,6 +14,7 @@ import {
   Globe,
   LayoutDashboard,
   Menu,
+  Mic,
   QrCode,
   ReceiptText,
   Search,
@@ -95,6 +96,13 @@ const megaMenus: Record<MegaMenuKey, MegaMenu> = {
             href: "/layanan/aplikasi-web",
             description: "Sistem operasional custom dengan login, database, dan dashboard.",
             icon: LayoutDashboard,
+          },
+          {
+            label: "Voice Over Iklan",
+            href: "/layanan/voice-over",
+            description: "Naskah dan suara narasi untuk video promosi, Reels, dan iklan.",
+            icon: Mic,
+            badge: "Baru",
           },
           {
             label: "Kalkulasi Harga",

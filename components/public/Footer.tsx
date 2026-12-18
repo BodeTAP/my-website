@@ -9,6 +9,7 @@ const serviceLinks = [
   { label: "Toko Online / E-Commerce", href: "/layanan/toko-online" },
   { label: "Jasa Optimasi SEO", href: "/layanan/optimasi-seo" },
   { label: "Aplikasi Web Bisnis", href: "/layanan/aplikasi-web" },
+  { label: "Voice Over Iklan", href: "/layanan/voice-over" },
 ];
 
 const toolLinks = [

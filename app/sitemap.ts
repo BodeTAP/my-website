@@ -29,6 +29,7 @@ const STATIC_ROUTES: Array<{ path: string; changeFrequency: MetadataRoute.Sitema
   { path: "/layanan/toko-online",       changeFrequency: "weekly",  priority: 0.9 },
   { path: "/layanan/optimasi-seo",      changeFrequency: "weekly",  priority: 0.9 },
   { path: "/layanan/aplikasi-web",      changeFrequency: "weekly",  priority: 0.9 },
+  { path: "/layanan/voice-over",        changeFrequency: "weekly",  priority: 0.8 },
   { path: "/portfolio",                 changeFrequency: "weekly",  priority: 0.8 },
   { path: "/blog",                      changeFrequency: "daily",   priority: 0.8 },
   { path: "/contact",                   changeFrequency: "monthly", priority: 0.7 },
