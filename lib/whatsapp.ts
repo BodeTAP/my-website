@@ -18,7 +18,7 @@ export function normalizePhone(raw: string): string {
   return n;
 }
 
-/** Send via the self-hosted open-wa gateway (wa-gateway/). Returns true on success. */
+/** Send via the self-hosted open-wa gateway (separate `wa-gateway` repo). Returns true on success. */
 async function sendViaGateway(phone: string, message: string): Promise<boolean> {
   const url = process.env.WA_GATEWAY_URL?.replace(/\/$/, "");
   const key = process.env.WA_GATEWAY_API_KEY;
