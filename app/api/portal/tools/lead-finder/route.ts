@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { deductCredits, getClientBalance } from "@/lib/credits";
 import { rateLimit } from "@/lib/rateLimit";
+import { getConfig } from "@/lib/runtimeConfig";
 import { getToolSettings } from "@/lib/toolSettings";
 import { normalizePhone } from "@/lib/whatsapp";
 import {
@@ -405,8 +406,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const apiKey = process.env.GOOGLE_PLACES_API_KEY;
-  if (!apiKey) return NextResponse.json({ error: "GOOGLE_PLACES_API_KEY belum dikonfigurasi" }, { status: 503 });
+  const apiKey = await getConfig("google_places_api_key");
+  if (!apiKey) return NextResponse.json({ error: "Google Places API key belum dikonfigurasi" }, { status: 503 });
 
   try {
     const { query, city = "", mode = "standard", socialScan = false } = await req.json();

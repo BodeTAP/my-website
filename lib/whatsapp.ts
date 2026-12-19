@@ -1,5 +1,6 @@
 import "server-only";
 import { getFonnteKey } from "./getFonnteKey";
+import { getConfig } from "./runtimeConfig";
 
 const FONNTE_URL = "https://api.fonnte.com/send";
 
@@ -20,10 +21,10 @@ export function normalizePhone(raw: string): string {
 
 /** Send via the self-hosted open-wa gateway (separate `wa-gateway` repo). Returns true on success. */
 async function sendViaGateway(phone: string, message: string): Promise<boolean> {
-  const url = process.env.WA_GATEWAY_URL?.replace(/\/$/, "");
-  const key = process.env.WA_GATEWAY_API_KEY;
+  const url = (await getConfig("wa_gateway_url")).replace(/\/$/, "");
+  const key = await getConfig("wa_gateway_api_key");
   if (!url || !key) {
-    console.error("[WA Gateway] WA_GATEWAY_URL / WA_GATEWAY_API_KEY belum dikonfigurasi");
+    console.error("[WA Gateway] URL / API key belum dikonfigurasi (Admin → Pengaturan → Automation)");
     return false;
   }
 
@@ -66,7 +67,7 @@ export async function sendWA(
     return false;
   }
 
-  if (process.env.WA_PROVIDER === "gateway" && (await sendViaGateway(phone, message))) {
+  if ((await getConfig("wa_provider")) === "gateway" && (await sendViaGateway(phone, message))) {
     return true;
   }
 

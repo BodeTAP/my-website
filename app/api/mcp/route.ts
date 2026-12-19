@@ -4,6 +4,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rateLimit";
+import { getConfig } from "@/lib/runtimeConfig";
 import { normalizePhone, sendWA } from "@/lib/whatsapp";
 import { executeLeadFinderSearch } from "@/lib/tools/leadFinderCore";
 
@@ -219,7 +220,7 @@ function buildServer() {
 }
 
 async function handle(req: Request): Promise<Response> {
-  const apiKey = process.env.MCP_API_KEY;
+  const apiKey = await getConfig("mcp_api_key");
   if (!apiKey) return Response.json({ error: "MCP belum diaktifkan" }, { status: 503 });
   if (!isAuthorized(req, apiKey)) return Response.json({ error: "Unauthorized" }, { status: 401 });
 

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/prisma", () => ({ prisma: { siteSetting: { findMany: vi.fn(async () => []) } } }));
 vi.mock("@/lib/getFonnteKey", () => ({ getFonnteKey: vi.fn(async () => "fonnte-key") }));
 
 import { sendWA } from "@/lib/whatsapp";

@@ -1,14 +1,15 @@
 import "server-only";
 import type { ZodType } from "zod";
+import { getConfig } from "@/lib/runtimeConfig";
 
 // Free-tier model; override with AUTOMATION_GEMINI_MODEL if Google renames/retires it.
 const DEFAULT_MODEL = "gemini-2.5-flash";
 
 /** One JSON-mode Gemini call, validated against `schema`. Throws on any failure. */
 export async function geminiJson<T>(system: string, user: string, schema: ZodType<T>): Promise<T> {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new Error("GEMINI_API_KEY belum diset");
-  const model = process.env.AUTOMATION_GEMINI_MODEL || DEFAULT_MODEL;
+  const key = await getConfig("gemini_api_key");
+  if (!key) throw new Error("Gemini API key belum diisi (Admin → Pengaturan → Automation)");
+  const model = (await getConfig("automation_gemini_model")) || DEFAULT_MODEL;
 
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",

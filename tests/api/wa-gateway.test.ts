@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/prisma", () => ({ prisma: { siteSetting: { findMany: vi.fn(async () => []) } } }));
 vi.mock("@/lib/waInbound", () => ({
   handleInboundText: vi.fn(async () => ({ ok: true, optedIn: true })),
   findLeadsBySender: vi.fn(async () => []),

@@ -117,8 +117,15 @@ user confirms a lasting preference, project decision, or important current state
   switch: SiteSetting `automation_enabled` = "true" (default off). User
   explicitly chose fully automatic sending, overriding the earlier
   approve-first rule. AI discloses it is an automated assistant if asked.
-  Migration `20261219120000_add_outreach_automation` NOT yet applied; env
-  `GEMINI_API_KEY`, `CRON_SECRET`, `AUTOMATION_TARGETS` pending.
+  Migration `20261219120000_add_outreach_automation` NOT yet applied.
+  Config lives in Admin → Pengaturan → tab "Automation & Gateway" (SiteSetting
+  rows, defaults in `lib/automationSettings.ts`, read via `getConfig()` in
+  `lib/runtimeConfig.ts`: DB value first, then the old Vercel env var, 30s
+  cache). Covers WA_* gateway, Gemini key/model, Google Places key, MCP key,
+  targets, daily cap, kill switch; `/api/admin/automation` serves status and
+  test buttons. Only `CRON_SECRET` (VPS crontab) must remain a Vercel env.
+  Secrets are intentionally NOT in SITE_SETTING_DEFAULTS (it feeds public
+  layouts).
 
 ## Current Focus
 

@@ -1,6 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse, after } from "next/server";
 import { handleInboundReply } from "@/lib/automation/outreach";
+import { getConfig } from "@/lib/runtimeConfig";
+import { getAdminPhone, getSiteSettings } from "@/lib/siteSettings";
 import { findLeadsBySender, handleInboundText } from "@/lib/waInbound";
 import { sendWA } from "@/lib/whatsapp";
 
@@ -19,8 +21,7 @@ type WaMessage = {
 const MESSAGE_EVENTS = new Set(["message", "onMessage", "message.received"]);
 const LOGOUT_EVENTS = new Set(["logout", "onLogout", "session.logout"]);
 
-function secretMatches(req: NextRequest): boolean {
-  const expected = process.env.WA_GATEWAY_WEBHOOK_SECRET;
+function secretMatches(req: NextRequest, expected: string): boolean {
   const provided = req.headers.get("x-webhook-secret");
   if (!expected || !provided) return false;
   const a = Buffer.from(provided);
@@ -44,10 +45,11 @@ function senderPhoneId(msg: WaMessage): string | null {
 }
 
 export async function POST(req: NextRequest) {
-  if (!process.env.WA_GATEWAY_WEBHOOK_SECRET) {
+  const secret = await getConfig("wa_gateway_webhook_secret");
+  if (!secret) {
     return NextResponse.json({ ok: false, error: "Gateway webhook not configured" }, { status: 503 });
   }
-  if (!secretMatches(req)) {
+  if (!secretMatches(req, secret)) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 
@@ -56,7 +58,7 @@ export async function POST(req: NextRequest) {
 
     if (event && LOGOUT_EVENTS.has(event)) {
       console.error("[WA Gateway Webhook] Session logged out — scan QR again on the VPS");
-      const adminPhone = process.env.ADMIN_WHATSAPP_NUMBER;
+      const adminPhone = getAdminPhone(await getSiteSettings());
       // sendWA falls back to Fonnte, which still works while the gateway is logged out.
       if (adminPhone) await sendWA(adminPhone, "⚠️ WA Gateway logout. Scan ulang QR di VPS (docker compose logs -f).");
       return NextResponse.json({ ok: true, handled: "logout" });

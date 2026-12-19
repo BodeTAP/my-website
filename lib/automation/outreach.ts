@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { normalizePhone, sendWA } from "@/lib/whatsapp";
 import { getAdminPhone, getSiteSettings } from "@/lib/siteSettings";
 import { executeLeadFinderSearch } from "@/lib/tools/leadFinderCore";
+import { getConfig } from "@/lib/runtimeConfig";
 import { geminiJson } from "./gemini";
 import { PACKAGES, PRICE_TEXT, isSendWindow, lintOpener, lintReply, startOfWibDay, type PackageKey } from "./guards";
 
@@ -15,7 +16,7 @@ import { PACKAGES, PRICE_TEXT, isSendWindow, lintOpener, lintReply, startOfWibDa
 
 const MAX_NEW_LEADS_PER_RUN = 15;
 const MAX_AUTO_REPLIES = 6;
-const DEFAULT_DAILY_CAP = 10; // shortcut: env-only cap, ramp up by hand (5→10→15) as the number warms up
+const DEFAULT_DAILY_CAP = 10; // shortcut: manual cap in Admin → Automation, ramp up by hand (5→10→15) as the number warms up
 
 type Facts = { category: string; address: string; rating: number | null; ratingCount: number | null };
 
@@ -34,10 +35,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // ── Scout ──────────────────────────────────────────────────────────────────────
 
-/** AUTOMATION_TARGETS="klinik|Karawang;klinik gigi|Bekasi" — one target per run, rotating by day. */
-function pickTarget(now = new Date()): { query: string; city: string } | null {
-  const targets = (process.env.AUTOMATION_TARGETS || "klinik|Karawang")
-    .split(";")
+/** Targets "klinik|Karawang" separated by newline or ";" — one target per run, rotating by day. */
+function pickTarget(raw: string, now = new Date()): { query: string; city: string } | null {
+  const targets = (raw || "klinik|Karawang")
+    .split(/[;\n]/)
     .map((t) => t.split("|").map((s) => s.trim()))
     .filter((p) => p.length === 2 && p[0] && p[1]);
   if (targets.length === 0) return null;
@@ -47,7 +48,7 @@ function pickTarget(now = new Date()): { query: string; city: string } | null {
 
 export async function runScout() {
   if (!(await isEnabled())) return { skipped: "automation_disabled" };
-  const target = pickTarget();
+  const target = pickTarget(await getConfig("automation_targets"));
   if (!target) return { skipped: "no_targets" };
 
   const result = await executeLeadFinderSearch({ ...target, mode: "standard" });
@@ -111,7 +112,7 @@ export async function runSendOne() {
   if (!(await isEnabled())) return { skipped: "automation_disabled" };
   if (!isSendWindow()) return { skipped: "outside_send_window" };
 
-  const cap = Number(process.env.AUTOMATION_DAILY_CAP) || DEFAULT_DAILY_CAP;
+  const cap = Number(await getConfig("automation_daily_cap")) || DEFAULT_DAILY_CAP;
   const openers = { direction: "OUT", kind: "OPENER" } as const;
   const [sentToday, last] = await Promise.all([
     prisma.leadMessage.count({ where: { ...openers, createdAt: { gte: startOfWibDay() } } }),

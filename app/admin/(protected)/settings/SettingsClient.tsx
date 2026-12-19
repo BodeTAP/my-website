@@ -2,14 +2,15 @@
 
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
-import { AlertTriangle, ChevronDown, Eye, Loader2, RotateCcw, Save, Bot, Settings as SettingsIcon, MessageCircle, Mail, CreditCard, Search } from "lucide-react";
+import { AlertTriangle, ChevronDown, Eye, Loader2, RotateCcw, Save, Bot, Settings as SettingsIcon, MessageCircle, Zap, Mail, CreditCard, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AI_DEFAULTS, AI_FEATURE_ORDER, AI_FEATURE_SPECS, AI_MODEL_OPTIONS } from "@/lib/aiConfig";
 import DevicesClient from "./devices/DevicesClient";
+import { AutomationAiPanel, AutomationControl, AutomationCronPanel, LeadTargetPanel, McpPanel, WaGatewayPanel } from "./AutomationPanels";
 
-type SettingsTab = "umum" | "seo" | "komunikasi" | "payment" | "ai" | "broadcast";
+type SettingsTab = "umum" | "seo" | "komunikasi" | "payment" | "ai" | "broadcast" | "automation";
 
 type SectionMeta = {
   id: string;
@@ -25,6 +26,7 @@ const SECTIONS_BY_TAB: Record<SettingsTab, string[]> = {
   payment: ["paymentBehavior"],
   ai: ["aiModel", "aiFeatures", "aiFeatureConfig", "aiBehavior", "aiAutoPublish", "aiPortal"],
   broadcast: ["waDevices", "broadcastIdentity", "broadcastTemplates", "broadcastConsent", "broadcastGuardrail", "broadcastDelay"],
+  automation: ["autoControl", "autoGateway", "autoTargets", "autoAi", "autoCron", "autoMcp"],
 };
 
 const SETTINGS_TABS: { id: SettingsTab; label: string; tone: string }[] = [
@@ -34,6 +36,7 @@ const SETTINGS_TABS: { id: SettingsTab; label: string; tone: string }[] = [
   { id: "payment", label: "Invoice & Payment", tone: "orange" },
   { id: "ai", label: "Konfigurasi AI", tone: "purple" },
   { id: "broadcast", label: "Broadcast WA", tone: "green" },
+  { id: "automation", label: "Automation & Gateway", tone: "slate" },
 ];
 
 const SECTION_META: Record<string, SectionMeta> = {
@@ -58,6 +61,12 @@ const SECTION_META: Record<string, SectionMeta> = {
   broadcastConsent: { id: "broadcastConsent", tab: "broadcast", title: "Consent & Keyword", keywords: "consent keyword opt in opt out auto reply" },
   broadcastGuardrail: { id: "broadcastGuardrail", tab: "broadcast", title: "Guardrail Pengiriman", keywords: "guardrail jam cooldown limit device burst pause" },
   broadcastDelay: { id: "broadcastDelay", tab: "broadcast", title: "Delay Antar Pesan", keywords: "delay antar pesan rentang detik small medium large" },
+  autoControl: { id: "autoControl", tab: "automation", title: "Kontrol & Status", keywords: "automation otomatis aktif nonaktif status antrean lead siap tes kirim" },
+  autoGateway: { id: "autoGateway", tab: "automation", title: "WA Gateway", keywords: "gateway wa whatsapp vps url api key webhook secret pairing qr fonnte" },
+  autoTargets: { id: "autoTargets", tab: "automation", title: "Target Lead & Batas Harian", keywords: "lead finder target kota kata kunci batas harian google places api key" },
+  autoAi: { id: "autoAi", tab: "automation", title: "AI Gemini", keywords: "gemini api key model ai balasan otomatis" },
+  autoCron: { id: "autoCron", tab: "automation", title: "Penjadwalan (Cron VPS)", keywords: "cron jadwal crontab vps curl secret" },
+  autoMcp: { id: "autoMcp", tab: "automation", title: "Integrasi Claude (MCP)", keywords: "mcp claude konektor api key lead finder" },
 };
 
 const TEMPLATE_VARIABLES: Record<string, string[]> = {
@@ -394,6 +403,22 @@ export default function SettingsClient({
       </>
     ),
     broadcastGuardrail: <SummaryPill>{form.broadcast_allowed_start_hour || "8"}-{form.broadcast_allowed_end_hour || "20"} WIB</SummaryPill>,
+    autoControl: <SummaryPill>{form.automation_enabled === "true" ? "Aktif" : "Nonaktif"}</SummaryPill>,
+    autoGateway: (
+      <>
+        <SummaryPill>{form.wa_provider === "gateway" ? "Gateway" : "Fonnte"}</SummaryPill>
+        <SummaryPill>{form.wa_gateway_url || "URL dari env"}</SummaryPill>
+      </>
+    ),
+    autoTargets: (
+      <>
+        <SummaryPill>{(form.automation_targets || "klinik | Karawang").split(/[;\n]/).filter(Boolean).length} target</SummaryPill>
+        <SummaryPill>Maks {form.automation_daily_cap || "10"}/hari</SummaryPill>
+      </>
+    ),
+    autoAi: <SummaryPill>{form.gemini_api_key ? "Key terisi" : "Key dari env / kosong"}</SummaryPill>,
+    autoCron: <SummaryPill>Perintah crontab VPS</SummaryPill>,
+    autoMcp: <SummaryPill>{form.mcp_api_key ? "Key terisi" : "Key dari env / kosong"}</SummaryPill>,
     broadcastDelay: <SummaryPill>{form.broadcast_delay_small || "15-35"} / {form.broadcast_delay_medium || "20-50"} / {form.broadcast_delay_large || "30-70"}</SummaryPill>,
   };
 
@@ -439,6 +464,7 @@ export default function SettingsClient({
                 {tab.id === "payment" && <CreditCard className="h-4 w-4" />}
                 {tab.id === "ai" && <Bot className="h-4 w-4" />}
                 {tab.id === "broadcast" && <MessageCircle className="h-4 w-4" />}
+                {tab.id === "automation" && <Zap className="h-4 w-4" />}
                 <span>{tab.label}</span>
               </button>
             ))}
@@ -1587,6 +1613,29 @@ export default function SettingsClient({
             </Button>
             {saved && <span className="text-emerald-600 text-sm font-medium flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Tersimpan</span>}
           </div>
+        </form>
+      )}
+      {/* Tab: Automation & WA Gateway */}
+      {activeTab === "automation" && (
+        <form onSubmit={handleSave} className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+          <CollapsibleSection id="autoControl" title="Kontrol & Status" description="Saklar utama automation, kondisi gateway, antrean lead, dan tombol tes." summary={sectionSummary.autoControl} hidden={!sectionVisible("autoControl")} open={openSections.autoControl} onToggle={toggleSection}>
+            <AutomationControl form={form} set={(k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))} hasChanges={hasChanges} />
+          </CollapsibleSection>
+          <CollapsibleSection id="autoGateway" title="WA Gateway" description="Koneksi ke gateway WhatsApp di VPS. Nilai di sini menggantikan env WA_* di Vercel." summary={sectionSummary.autoGateway} hidden={!sectionVisible("autoGateway")} open={openSections.autoGateway} onToggle={toggleSection}>
+            <WaGatewayPanel form={form} set={set} setForm={setForm} />
+          </CollapsibleSection>
+          <CollapsibleSection id="autoTargets" title="Target Lead & Batas Harian" description="Apa yang dicari Lead Finder otomatis dan seberapa banyak pesan dikirim per hari." summary={sectionSummary.autoTargets} hidden={!sectionVisible("autoTargets")} open={openSections.autoTargets} onToggle={toggleSection}>
+            <LeadTargetPanel form={form} set={set} setText={setText} />
+          </CollapsibleSection>
+          <CollapsibleSection id="autoAi" title="AI Gemini" description="Penulis pesan pembuka dan pembalas percakapan (free tier)." summary={sectionSummary.autoAi} hidden={!sectionVisible("autoAi")} open={openSections.autoAi} onToggle={toggleSection}>
+            <AutomationAiPanel form={form} set={set} />
+          </CollapsibleSection>
+          <CollapsibleSection id="autoCron" title="Penjadwalan (Cron VPS)" description="Dua baris crontab yang menjalankan pencarian dan pengiriman." summary={sectionSummary.autoCron} hidden={!sectionVisible("autoCron")} open={openSections.autoCron} onToggle={toggleSection}>
+            <AutomationCronPanel />
+          </CollapsibleSection>
+          <CollapsibleSection id="autoMcp" title="Integrasi Claude (MCP)" description="Kunci untuk memakai Lead Finder dari Claude." summary={sectionSummary.autoMcp} hidden={!sectionVisible("autoMcp")} open={openSections.autoMcp} onToggle={toggleSection}>
+            <McpPanel form={form} set={set} />
+          </CollapsibleSection>
         </form>
       )}
         </main>

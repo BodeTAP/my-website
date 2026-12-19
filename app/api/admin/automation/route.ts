@@ -1,0 +1,97 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireAdmin } from "@/lib/auth";
+import { requireApiPermission } from "@/lib/permissions";
+import { prisma } from "@/lib/prisma";
+import { getConfig } from "@/lib/runtimeConfig";
+import { getAdminPhone, getSiteSettings } from "@/lib/siteSettings";
+import { sendWA } from "@/lib/whatsapp";
+import { geminiJson } from "@/lib/automation/gemini";
+import { runScout, runSendOne } from "@/lib/automation/outreach";
+import { startOfWibDay } from "@/lib/automation/guards";
+
+async function guard() {
+  if (await requireAdmin()) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  return requireApiPermission("ai_settings");
+}
+
+/** Gateway state, pipeline counters, and which keys are configured (never the keys themselves). */
+export async function GET() {
+  const denied = await guard();
+  if (denied) return denied;
+
+  const [url, apiKey, gemini, places, provider] = await Promise.all([
+    getConfig("wa_gateway_url"),
+    getConfig("wa_gateway_api_key"),
+    getConfig("gemini_api_key"),
+    getConfig("google_places_api_key"),
+    getConfig("wa_provider"),
+  ]);
+
+  let gateway: Record<string, unknown> = { configured: !!(url && apiKey), reachable: false };
+  if (url && apiKey) {
+    try {
+      const health = await fetch(`${url}/health`, { signal: AbortSignal.timeout(5000) });
+      const h = (await health.json()) as { connected?: boolean; waitingForQr?: boolean };
+      gateway = { configured: true, reachable: true, connected: !!h.connected, waitingForQr: !!h.waitingForQr };
+      if (h.waitingForQr) {
+        const qr = await fetch(`${url}/qr`, { headers: { "X-API-Key": apiKey }, signal: AbortSignal.timeout(5000) });
+        if (qr.ok) gateway.pairingCode = ((await qr.json()) as { pairingCode?: string | null }).pairingCode ?? null;
+      }
+    } catch {
+      gateway = { configured: true, reachable: false };
+    }
+  }
+
+  const [stages, sentToday, ready] = await Promise.all([
+    prisma.lead.groupBy({ by: ["outreachStage"], where: { outreachStage: { not: null } }, _count: true }),
+    prisma.leadMessage.count({ where: { direction: "OUT", kind: "OPENER", createdAt: { gte: startOfWibDay() } } }),
+    prisma.lead.findMany({
+      where: { outreachStage: "READY" },
+      orderBy: { updatedAt: "desc" },
+      take: 5,
+      select: { id: true, businessName: true, whatsapp: true, outreachNote: true },
+    }),
+  ]);
+
+  return NextResponse.json({
+    provider: provider || "fonnte",
+    gateway,
+    configured: { gemini: !!gemini, places: !!places },
+    stages: Object.fromEntries(stages.map((s) => [s.outreachStage, s._count])),
+    sentToday,
+    ready,
+  });
+}
+
+const actionSchema = z.object({ action: z.enum(["test_wa", "test_gemini", "run_scout", "run_send"]) });
+
+/** Manual one-shot actions for checking the setup from the admin page. */
+export async function POST(req: Request) {
+  const denied = await guard();
+  if (denied) return denied;
+
+  const parsed = actionSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "Aksi tidak valid" }, { status: 400 });
+
+  try {
+    switch (parsed.data.action) {
+      case "test_wa": {
+        const phone = getAdminPhone(await getSiteSettings());
+        if (!phone) return NextResponse.json({ ok: false, message: "Nomor WA admin belum diisi (Template Komunikasi → Notifikasi WhatsApp)." });
+        const ok = await sendWA(phone, "✅ Tes dari MFWEB: koneksi WhatsApp berfungsi.");
+        return NextResponse.json({ ok, message: ok ? `Pesan tes terkirim ke ${phone}.` : "Gagal mengirim, cek URL/API key gateway atau device Fonnte." });
+      }
+      case "test_gemini": {
+        const out = await geminiJson('Balas JSON {"ok": true}.', "ping", z.object({ ok: z.boolean() }));
+        return NextResponse.json({ ok: out.ok, message: "Gemini merespons dengan benar." });
+      }
+      case "run_scout":
+        return NextResponse.json({ ok: true, result: await runScout() });
+      case "run_send":
+        return NextResponse.json({ ok: true, result: await runSendOne() });
+    }
+  } catch (err) {
+    return NextResponse.json({ ok: false, message: (err as Error).message });
+  }
+}

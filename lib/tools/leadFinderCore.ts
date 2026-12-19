@@ -9,6 +9,8 @@
  * Auth, credits, rate limiting, and social scan remain in the route handlers.
  */
 
+import { getConfig } from "@/lib/runtimeConfig";
+
 export type PlaceLead = {
   placeId: string;
   name: string;
@@ -310,9 +312,9 @@ export async function executeLeadFinderSearch(
 ): Promise<LeadFinderSearchResult> {
   const { query, city, mode = "standard", maxResults } = params;
 
-  const apiKey = process.env.GOOGLE_PLACES_API_KEY;
+  const apiKey = await getConfig("google_places_api_key");
   if (!apiKey) {
-    throw new Error("GOOGLE_PLACES_API_KEY belum dikonfigurasi");
+    throw new Error("Google Places API key belum dikonfigurasi (Admin → Pengaturan → Automation)");
   }
 
   const searchMode: SearchMode = mode === "deep" ? "deep" : "standard";
