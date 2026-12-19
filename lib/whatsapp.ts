@@ -20,7 +20,7 @@ export function normalizePhone(raw: string): string {
 }
 
 /** Send via the self-hosted open-wa gateway (separate `wa-gateway` repo). Returns true on success. */
-async function sendViaGateway(phone: string, message: string): Promise<boolean> {
+export async function sendViaGateway(phone: string, message: string): Promise<boolean> {
   const url = (await getConfig("wa_gateway_url")).replace(/\/$/, "");
   const key = await getConfig("wa_gateway_api_key");
   if (!url || !key) {

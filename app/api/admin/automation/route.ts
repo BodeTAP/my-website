@@ -5,7 +5,7 @@ import { requireApiPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getConfig } from "@/lib/runtimeConfig";
 import { getAdminPhone, getSiteSettings } from "@/lib/siteSettings";
-import { sendWA } from "@/lib/whatsapp";
+import { normalizePhone, sendViaGateway, sendWA } from "@/lib/whatsapp";
 import { geminiJson } from "@/lib/automation/gemini";
 import { runScout, runSendOne } from "@/lib/automation/outreach";
 import { startOfWibDay } from "@/lib/automation/guards";
@@ -79,8 +79,19 @@ export async function POST(req: Request) {
       case "test_wa": {
         const phone = getAdminPhone(await getSiteSettings());
         if (!phone) return NextResponse.json({ ok: false, message: "Nomor WA admin belum diisi (Template Komunikasi → Notifikasi WhatsApp)." });
-        const ok = await sendWA(phone, "✅ Tes dari MFWEB: koneksi WhatsApp berfungsi.");
-        return NextResponse.json({ ok, message: ok ? `Pesan tes terkirim ke ${phone}.` : "Gagal mengirim, cek URL/API key gateway atau device Fonnte." });
+        const text = "✅ Tes dari MFWEB: koneksi WhatsApp berfungsi.";
+        // With the gateway selected, test it alone: sendWA would silently fall back to Fonnte and hide the problem.
+        if ((await getConfig("wa_provider")) === "gateway") {
+          const ok = await sendViaGateway(normalizePhone(phone), text);
+          return NextResponse.json({
+            ok,
+            message: ok
+              ? `Terkirim lewat Gateway ke ${phone}.`
+              : "Gateway gagal: periksa URL, API key, dan apakah sesi WA di VPS sudah login. Saat ini pengiriman akan jatuh ke Fonnte.",
+          });
+        }
+        const ok = await sendWA(phone, text);
+        return NextResponse.json({ ok, message: ok ? `Terkirim lewat Fonnte ke ${phone}.` : "Gagal mengirim, cek device/API key Fonnte." });
       }
       case "test_gemini": {
         const out = await geminiJson('Balas JSON {"ok": true}.', "ping", z.object({ ok: z.boolean() }));
