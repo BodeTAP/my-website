@@ -5,7 +5,7 @@ import { requireApiPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getConfig } from "@/lib/runtimeConfig";
 import { getAdminPhone, getSiteSettings } from "@/lib/siteSettings";
-import { normalizePhone, sendViaGateway, sendWA } from "@/lib/whatsapp";
+import { normalizePhone, sendWA } from "@/lib/whatsapp";
 import { geminiJson } from "@/lib/automation/gemini";
 import { runScout, runSendOne } from "@/lib/automation/outreach";
 import { startOfWibDay } from "@/lib/automation/guards";
@@ -82,13 +82,22 @@ export async function POST(req: Request) {
         const text = "✅ Tes dari MFWEB: koneksi WhatsApp berfungsi.";
         // With the gateway selected, test it alone: sendWA would silently fall back to Fonnte and hide the problem.
         if ((await getConfig("wa_provider")) === "gateway") {
-          const ok = await sendViaGateway(normalizePhone(phone), text);
-          return NextResponse.json({
-            ok,
-            message: ok
-              ? `Terkirim lewat Gateway ke ${phone}.`
-              : "Gateway gagal: periksa URL, API key, dan apakah sesi WA di VPS sudah login. Saat ini pengiriman akan jatuh ke Fonnte.",
-          });
+          const [url, key] = await Promise.all([getConfig("wa_gateway_url"), getConfig("wa_gateway_api_key")]);
+          if (!url || !key) return NextResponse.json({ ok: false, message: "URL atau API key gateway belum tersimpan." });
+          try {
+            const res = await fetch(`${url}/api/sendText`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "X-API-Key": key },
+              body: JSON.stringify({ to: `${normalizePhone(phone)}@c.us`, content: text }),
+              signal: AbortSignal.timeout(20_000),
+            });
+            const body = (await res.json().catch(() => ({}))) as { success?: boolean; error?: string };
+            if (res.ok && body.success) return NextResponse.json({ ok: true, message: `Terkirim lewat Gateway ke ${phone}.` });
+            const hint = res.status === 401 ? "API key tidak cocok dengan .env gateway di VPS." : res.status === 503 ? "Sesi WhatsApp di VPS belum login." : "";
+            return NextResponse.json({ ok: false, message: `Gateway menjawab ${res.status}: ${body.error ?? "tanpa pesan"}. ${hint}`.trim() });
+          } catch (err) {
+            return NextResponse.json({ ok: false, message: `Gateway tidak terjangkau: ${(err as Error).message}` });
+          }
         }
         const ok = await sendWA(phone, text);
         return NextResponse.json({ ok, message: ok ? `Terkirim lewat Fonnte ke ${phone}.` : "Gagal mengirim, cek device/API key Fonnte." });
