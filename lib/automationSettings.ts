@@ -13,6 +13,7 @@ export const AUTOMATION_SETTING_DEFAULTS: Record<string, string> = {
   google_places_api_key: "",
   mcp_api_key: "",
   cron_secret: "",
+  automation_knowledge: "",
   wa_provider: "",
   wa_gateway_url: "",
   wa_gateway_api_key: "",
@@ -28,6 +29,7 @@ export function normalizeAutomationSettingValue(key: string, value: unknown): st
     const n = Number.parseInt(raw, 10);
     return Number.isFinite(n) ? String(Math.min(Math.max(n, 1), 100)) : "";
   }
+  if (key === "automation_knowledge") return raw.slice(0, 6000);
   if (key === "wa_gateway_url") return raw.replace(/\/+$/, "");
   return raw;
 }

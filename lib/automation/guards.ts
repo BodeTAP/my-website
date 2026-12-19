@@ -52,13 +52,19 @@ export function lintOpener(text: string, address: string): string | null {
 
 const normalizeMoney = (s: string) => s.toLowerCase().replace(/[\s.]/g, "").replace(/juta/g, "jt").replace(/ribu/g, "rb");
 
-/** Returns null when the reply is acceptable. Every amount must come from `PRICE_TEXT`. */
-export function lintReply(text: string): string | null {
+/**
+ * Returns null when the reply is acceptable. Every amount must come from the price
+ * table or the owner's knowledge text, and every link must be mfweb's or appear in that text.
+ */
+export function lintReply(text: string, knowledge = ""): string | null {
   const t = text.trim();
   if (!t) return "kosong";
   if (wordCount(t) > 90) return "terlalu panjang";
-  if (/https?:\/\/|www\./i.test(t) && !/mfweb\.maffisorp\.id/i.test(t)) return "tautan tidak dikenal";
-  const known = normalizeMoney(PRICE_TEXT);
+  for (const url of t.match(/(https?:\/\/|www\.)\S+/gi) ?? []) {
+    const clean = url.replace(/[.,!?)]+$/, "");
+    if (!/mfweb\.maffisorp\.id/i.test(clean) && !knowledge.includes(clean)) return `tautan tidak dikenal: ${clean}`;
+  }
+  const known = normalizeMoney(`${PRICE_TEXT} ${knowledge}`);
   const amounts = t.match(/(rp\s?)?\d[\d.,]*\s?(jt|juta|rb|ribu)?/gi) ?? [];
   for (const raw of amounts) {
     const a = normalizeMoney(raw).replace(/^rp/, "");

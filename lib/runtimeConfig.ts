@@ -14,6 +14,7 @@ const ENV_FALLBACK = {
   google_places_api_key: "GOOGLE_PLACES_API_KEY",
   mcp_api_key: "MCP_API_KEY",
   cron_secret: "CRON_SECRET",
+  automation_knowledge: "AUTOMATION_KNOWLEDGE",
 } as const;
 
 export type ConfigKey = keyof typeof ENV_FALLBACK;

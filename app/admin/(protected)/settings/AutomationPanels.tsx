@@ -269,14 +269,28 @@ export function LeadTargetPanel({ form, set, setText }: { form: Form; set: (k: s
   );
 }
 
-export function AutomationAiPanel({ form, set }: { form: Form; set: (k: string) => (e: ChangeEvent<HTMLInputElement>) => void }) {
+export function AutomationAiPanel({ form, set, setText }: { form: Form; set: (k: string) => (e: ChangeEvent<HTMLInputElement>) => void; setText: (k: string) => (e: ChangeEvent<HTMLTextAreaElement>) => void }) {
   return (
+    <div className="space-y-5">
     <div className="grid gap-5 sm:grid-cols-2">
       <Field label="Gemini API Key" hint="Gratis dari Google AI Studio. Kosong = env GEMINI_API_KEY.">
         <Input type="password" autoComplete="off" value={form.gemini_api_key ?? ""} onChange={set("gemini_api_key")} className={inputCls} />
       </Field>
       <Field label="Model Gemini" hint="Kosong = gemini-3.5-flash-lite. Ganti jika Google mengubah nama model.">
         <Input value={form.automation_gemini_model ?? ""} onChange={set("automation_gemini_model")} placeholder="gemini-3.5-flash-lite" className={inputCls} />
+      </Field>
+    </div>
+      <Field
+        label="Pengetahuan bisnis untuk AI"
+        hint={`Satu-satunya sumber informasi AI saat membalas calon klien (selain daftar harga). Tulis layanan, alur kerja, estimasi waktu, contoh portofolio beserta tautan yang boleh dibagikan, FAQ, dan hal yang tidak boleh dijanjikan. Hal di luar teks ini akan dijawab "saya konfirmasi ke tim" dan Anda dikabari. ${(form.automation_knowledge ?? "").length}/6000 karakter.`}
+      >
+        <textarea
+          value={form.automation_knowledge ?? ""}
+          onChange={setText("automation_knowledge")}
+          maxLength={6000}
+          placeholder={"Layanan: landing page, company profile, toko online, web app, SEO, voice over iklan.\nAlur: konsultasi gratis → penawaran → DP → desain → revisi → live.\nEstimasi: landing page 3-5 hari kerja, company profile 1-2 minggu.\nContoh hasil: https://mfweb.maffisorp.id/portofolio\nJangan dijanjikan: diskon di luar harga resmi, tanggal selesai pasti."}
+          className={`${textareaCls} min-h-48`}
+        />
       </Field>
     </div>
   );

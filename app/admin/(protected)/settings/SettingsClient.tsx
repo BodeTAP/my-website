@@ -1628,7 +1628,7 @@ export default function SettingsClient({
             <LeadTargetPanel form={form} set={set} setText={setText} />
           </CollapsibleSection>
           <CollapsibleSection id="autoAi" title="AI Gemini" description="Penulis pesan pembuka dan pembalas percakapan (free tier)." summary={sectionSummary.autoAi} hidden={!sectionVisible("autoAi")} open={openSections.autoAi} onToggle={toggleSection}>
-            <AutomationAiPanel form={form} set={set} />
+            <AutomationAiPanel form={form} set={set} setText={setText} />
           </CollapsibleSection>
           <CollapsibleSection id="autoCron" title="Penjadwalan (Cron VPS)" description="Dua baris crontab yang menjalankan pencarian dan pengiriman." summary={sectionSummary.autoCron} hidden={!sectionVisible("autoCron")} open={openSections.autoCron} onToggle={toggleSection}>
             <AutomationCronPanel form={form} set={set} setForm={setForm} />

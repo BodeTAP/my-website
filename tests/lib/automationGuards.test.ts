@@ -31,6 +31,18 @@ describe("lintReply", () => {
   });
 });
 
+describe("lintReply with owner knowledge", () => {
+  const knowledge = "Maintenance Rp150 ribu per bulan. Contoh: https://contoh.id/portofolio";
+  it("accepts amounts and links that the owner wrote", () => {
+    expect(lintReply("Maintenance Rp150 ribu per bulan ya.", knowledge)).toBeNull();
+    expect(lintReply("Contohnya di https://contoh.id/portofolio.", knowledge)).toBeNull();
+  });
+  it("still rejects what is in neither source", () => {
+    expect(lintReply("Maintenance Rp150 ribu per bulan ya.")).toMatch(/harga tidak dikenal/);
+    expect(lintReply("Lihat https://lain.id/x", knowledge)).toMatch(/tautan tidak dikenal/);
+  });
+});
+
 describe("send window (WIB)", () => {
   it("is Mon–Sat 09–17 WIB", () => {
     expect(isSendWindow(new Date("2026-12-21T03:00:00Z"))).toBe(true); // Mon 10:00 WIB
