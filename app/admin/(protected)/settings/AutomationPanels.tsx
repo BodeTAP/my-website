@@ -42,7 +42,7 @@ function CopyLine({ text }: { text: string }) {
 
 type Status = {
   provider: string;
-  gateway: { configured: boolean; reachable: boolean; connected?: boolean; waitingForQr?: boolean; pairingCode?: string | null };
+  gateway: { configured: boolean; reachable: boolean; authOk?: boolean; connected?: boolean };
   configured: { gemini: boolean; places: boolean };
   stages: Record<string, number>;
   sentToday: number;
@@ -121,7 +121,7 @@ export function AutomationControl({ form, set, hasChanges }: { form: Form; set: 
         {status ? (
           <>
             <Badge ok={status.gateway.configured && status.gateway.reachable && !!status.gateway.connected}>
-              {!status.gateway.configured ? "Gateway belum diisi" : !status.gateway.reachable ? "Gateway tidak terjangkau" : status.gateway.connected ? "Gateway terhubung" : "Gateway belum login WA"}
+              {!status.gateway.configured ? "Gateway belum diisi" : !status.gateway.reachable ? "Gateway tidak terjangkau" : status.gateway.authOk === false ? "API key gateway salah" : status.gateway.connected ? "WhatsApp tertaut" : "WhatsApp belum tertaut"}
             </Badge>
             <Badge ok={status.provider === "gateway"}>Pengirim: {status.provider === "gateway" ? "Gateway" : "Fonnte"}</Badge>
             <Badge ok={status.configured.gemini}>Gemini {status.configured.gemini ? "siap" : "belum diisi"}</Badge>
@@ -135,11 +135,6 @@ export function AutomationControl({ form, set, hasChanges }: { form: Form; set: 
         </button>
       </div>
 
-      {status?.gateway.pairingCode && (
-        <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          Kode pairing WhatsApp: <b className="tracking-widest">{status.gateway.pairingCode}</b> — WhatsApp → Perangkat tertaut → Tautkan dengan nomor telepon.
-        </p>
-      )}
 
       {status && (
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -214,39 +209,270 @@ function randomSecret() {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function WaGatewayPanel({ form, set, setForm }: { form: Form; set: (k: string) => (e: ChangeEvent<HTMLInputElement>) => void; setForm: SetForm }) {
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
+type GatewayStatus = {
+  configured: boolean;
+  reachable: boolean;
+  authOk?: boolean;
+  legacy?: boolean;
+  connected?: boolean;
+  number?: string | null;
+  waitingForQr?: boolean;
+  qr?: string | null;
+  pairingCode?: string | null;
+  webhook?: { url: string | null; hasSecret: boolean; last: { ok: boolean; status: number | null; error: string | null; at: number } | null };
+  today?: { sent: number; received: number };
+  lastInboundAt?: number | null;
+};
+
+function ago(ms: number) {
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (s < 60) return "baru saja";
+  if (s < 3600) return `${Math.round(s / 60)} menit lalu`;
+  if (s < 86_400) return `${Math.round(s / 3600)} jam lalu`;
+  return `${Math.round(s / 86_400)} hari lalu`;
+}
+
+type StepState = "done" | "todo" | "locked";
+
+function Step({ n, title, state, children }: { n: number; title: string; state: StepState; children: ReactNode }) {
+  const badge =
+    state === "done" ? "bg-emerald-600 text-white" : state === "todo" ? "bg-[#1E242E] text-white" : "bg-slate-200 text-slate-500";
   return (
-    <div className="space-y-5">
-      <Field label="Pengirim WhatsApp" hint="Gateway = nomor MFWEB sendiri di VPS (dipakai automation). Fonnte tetap jadi cadangan otomatis jika gateway gagal.">
-        <select
-          value={form.wa_provider === "gateway" ? "gateway" : ""}
-          onChange={(e) => setForm((f) => ({ ...f, wa_provider: e.target.value }))}
-          className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900"
-        >
-          <option value="">Fonnte (default)</option>
-          <option value="gateway">Gateway sendiri (VPS)</option>
-        </select>
-      </Field>
-      <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="URL Gateway" hint="Kosong = pakai env WA_GATEWAY_URL di Vercel.">
-          <Input value={form.wa_gateway_url ?? ""} onChange={set("wa_gateway_url")} placeholder="https://wa.maffisorp.id" className={inputCls} />
-        </Field>
-        <Field label="API Key Gateway">
-          <Input type="password" autoComplete="off" value={form.wa_gateway_api_key ?? ""} onChange={set("wa_gateway_api_key")} className={inputCls} />
-        </Field>
+    <div className={`rounded-2xl border p-4 sm:p-5 ${state === "locked" ? "border-slate-200 bg-slate-50/60" : "border-slate-200 bg-white"}`}>
+      <div className="flex items-center gap-3">
+        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${badge}`} aria-hidden>
+          {state === "done" ? "✓" : n}
+        </span>
+        <h3 className={`text-sm font-semibold ${state === "locked" ? "text-slate-400" : "text-slate-900"}`}>{title}</h3>
+        <span className="sr-only">{state === "done" ? "selesai" : state === "todo" ? "perlu tindakan" : "menunggu langkah sebelumnya"}</span>
       </div>
-      <Field label="Webhook Secret" hint="Harus sama dengan nilai di .env gateway di VPS. Jika belum ada, buat baru lalu salin ke VPS.">
-        <div className="flex gap-2">
-          <Input type="password" autoComplete="off" value={form.wa_gateway_webhook_secret ?? ""} onChange={set("wa_gateway_webhook_secret")} className={inputCls} />
-          <Button type="button" variant="outline" onClick={() => setForm((f) => ({ ...f, wa_gateway_webhook_secret: randomSecret() }))} className="h-10 shrink-0 rounded-xl border-slate-200 text-xs">
-            Buat baru
+      {state !== "locked" && <div className="mt-4 space-y-4 sm:pl-10">{children}</div>}
+    </div>
+  );
+}
+
+function Note({ tone, children }: { tone: "ok" | "warn" | "error" | "info"; children: ReactNode }) {
+  const cls = {
+    ok: "border-emerald-200 bg-emerald-50 text-emerald-800",
+    warn: "border-amber-200 bg-amber-50 text-amber-800",
+    error: "border-rose-200 bg-rose-50 text-rose-800",
+    info: "border-slate-200 bg-slate-50 text-slate-700",
+  }[tone];
+  return <p role={tone === "error" ? "alert" : undefined} className={`rounded-xl border px-3 py-2 text-sm ${cls}`}>{children}</p>;
+}
+
+export function WaGatewayPanel({
+  form,
+  set,
+  setForm,
+  hasChanges,
+  applySaved,
+}: {
+  form: Form;
+  set: (k: string) => (e: ChangeEvent<HTMLInputElement>) => void;
+  setForm: SetForm;
+  hasChanges: boolean;
+  applySaved: (values: Record<string, string>) => void;
+}) {
+  const [gw, setGw] = useState<GatewayStatus | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ step: number; tone: "ok" | "error"; text: string } | null>(null);
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState<string | null>(null);
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const webhookUrl = `${origin}/api/webhooks/wa-gateway`;
+
+  const load = useCallback(async () => {
+    const res = await fetch("/api/admin/automation");
+    if (res.ok) setGw(((await res.json()) as { gateway: GatewayStatus }).gateway);
+  }, []);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch of gateway status
+    void load();
+  }, [load]);
+
+  const linked = !!gw?.connected;
+  const reachableOk = !!gw?.reachable && gw.authOk === true;
+  // While waiting for a scan the QR rotates about every 20 s, so keep it fresh.
+  useEffect(() => {
+    if (!reachableOk || linked || gw?.legacy) return;
+    const id = setInterval(() => void load(), 4000);
+    return () => clearInterval(id);
+  }, [reachableOk, linked, gw?.legacy, load]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a code is useless once linked
+    if (linked) setCode(null);
+  }, [linked]);
+
+  const act = async (step: number, action: string, extra?: Record<string, string>) => {
+    setBusy(action);
+    setMsg(null);
+    const res = await fetch("/api/admin/automation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, ...extra }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string; pairingCode?: string; settings?: Record<string, string> };
+    if (data.settings) applySaved(data.settings);
+    if (data.pairingCode) setCode(data.pairingCode);
+    setMsg({ step, tone: data.ok ? "ok" : "error", text: data.message ?? "Gagal" });
+    setBusy(null);
+    void load();
+  };
+
+  const step1: StepState = reachableOk ? "done" : "todo";
+  const step2: StepState = !reachableOk ? "locked" : linked ? "done" : "todo";
+  const webhookOk = !!gw?.webhook && gw.webhook.url === webhookUrl && gw.webhook.hasSecret && gw.webhook.last?.ok !== false;
+  const step3: StepState = !reachableOk ? "locked" : webhookOk ? "done" : "todo";
+  const stepMsg = (n: number) => msg?.step === n && <Note tone={msg.tone}>{msg.text}</Note>;
+  const btn = "h-9 rounded-xl border-slate-200 text-xs";
+  const lockedByEdits = hasChanges ? "Simpan perubahan dulu (tombol Simpan di bawah)." : null;
+
+  return (
+    <div className="space-y-3">
+      <Step n={1} title="Hubungkan MFWEB ke gateway di VPS" state={step1}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="URL Gateway">
+            <Input value={form.wa_gateway_url ?? ""} onChange={set("wa_gateway_url")} placeholder="https://wa.maffisorp.id" className={inputCls} />
+          </Field>
+          <Field label="API Key Gateway" hint={<>Nilai <code>WA_API_KEY</code> di <code>/opt/wa-gateway/.env</code> (VPS). Bukan key Google.</>}>
+            <Input type="password" autoComplete="off" value={form.wa_gateway_api_key ?? ""} onChange={set("wa_gateway_api_key")} className={inputCls} />
+          </Field>
+        </div>
+        {!gw ? (
+          <Note tone="info">Memeriksa koneksi…</Note>
+        ) : !gw.configured ? (
+          <Note tone="info">Isi URL dan API key, lalu klik Simpan di bawah.</Note>
+        ) : !gw.reachable ? (
+          <Note tone="error">Gateway tidak bisa dihubungi. Periksa URL, atau pastikan gateway di VPS menyala.</Note>
+        ) : gw.authOk === false ? (
+          <Note tone="error">API key salah. Salin ulang nilai WA_API_KEY dari VPS.</Note>
+        ) : (
+          <Note tone="ok">Terhubung ke gateway.</Note>
+        )}
+        {lockedByEdits && <Note tone="warn">{lockedByEdits}</Note>}
+        <Button type="button" variant="outline" onClick={() => void load()} className={btn}>
+          <RefreshCw className="mr-2 h-3.5 w-3.5" /> Cek ulang
+        </Button>
+      </Step>
+
+      <Step n={2} title="Tautkan nomor WhatsApp bisnis" state={step2}>
+        {gw?.legacy ? (
+          <Note tone="warn">Versi gateway di VPS belum mendukung penautan dari sini. Perbarui gateway terlebih dahulu.</Note>
+        ) : linked ? (
+          <>
+            <Note tone="ok">
+              Tertaut ke <b>+{gw?.number}</b>. Hari ini {gw?.today?.sent ?? 0} terkirim, {gw?.today?.received ?? 0} diterima.
+            </Note>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!!busy}
+              onClick={() => {
+                if (window.confirm(`Putuskan +${gw?.number}? Automation berhenti mengirim sampai nomor ditautkan lagi dari HP.`)) void act(2, "gw_logout");
+              }}
+              className={`${btn} text-rose-700 hover:bg-rose-50`}
+            >
+              {busy === "gw_logout" && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+              Putuskan / ganti nomor
+            </Button>
+          </>
+        ) : (
+          <div className="grid gap-5 md:grid-cols-2">
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-slate-800">Cara 1: pindai QR</p>
+              {gw?.qr ? (
+                // eslint-disable-next-line @next/next/no-img-element -- data URL from the gateway, not an optimizable asset
+                <img src={gw.qr} alt="Kode QR untuk menautkan WhatsApp" width={208} height={208} className="rounded-xl border border-slate-200 bg-white p-2" />
+              ) : (
+                <div className="flex h-52 w-52 items-center justify-center rounded-xl border border-dashed border-slate-300 text-xs text-slate-500">
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Menyiapkan QR…
+                </div>
+              )}
+              <ol className="list-decimal space-y-0.5 pl-4 text-xs text-slate-600">
+                <li>Buka WhatsApp di HP nomor bisnis.</li>
+                <li>Menu ⋮ / Setelan → Perangkat tertaut → Tautkan perangkat.</li>
+                <li>Arahkan kamera ke QR ini. QR diperbarui otomatis.</li>
+              </ol>
+            </div>
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-slate-800">Cara 2: pakai kode (tanpa kamera)</p>
+              <Field label="Nomor WhatsApp yang akan ditautkan">
+                <div className="flex gap-2">
+                  <Input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="08xxxxxxxxxx" className={inputCls} />
+                  <Button type="button" variant="outline" disabled={!!busy || phone.replace(/\D/g, "").length < 10} onClick={() => void act(2, "gw_pair", { phone })} className={`${btn} shrink-0`}>
+                    {busy === "gw_pair" && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+                    Minta kode
+                  </Button>
+                </div>
+              </Field>
+              {(code ?? gw?.pairingCode) && (
+                <div className="rounded-xl border border-slate-300 bg-slate-50 p-3">
+                  <p className="font-mono text-2xl font-bold tracking-[0.3em] text-slate-900">{code ?? gw?.pairingCode}</p>
+                  <p className="mt-1 text-xs text-slate-600">
+                    Di HP: Perangkat tertaut → Tautkan perangkat → <b>Tautkan dengan nomor telepon</b>, lalu ketik kode ini.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+        {stepMsg(2)}
+      </Step>
+
+      <Step n={3} title="Terima balasan dari calon klien" state={step3}>
+        <p className="text-sm text-slate-600">
+          Gateway meneruskan pesan masuk ke MFWEB supaya AI bisa membalas. Kunci rahasianya dibuat dan dipasang otomatis.
+        </p>
+        {gw?.legacy ? (
+          <Note tone="warn">Perbarui gateway di VPS untuk menyambungkan dari sini.</Note>
+        ) : webhookOk ? (
+          <Note tone="ok">
+            Tersambung.{" "}
+            {gw?.webhook?.last ? `Pengiriman terakhir berhasil ${ago(gw.webhook.last.at)}.` : "Belum ada pesan masuk sejak gateway dinyalakan."}
+            {gw?.lastInboundAt ? ` Pesan masuk terakhir ${ago(gw.lastInboundAt)}.` : ""}
+          </Note>
+        ) : gw?.webhook?.last && !gw.webhook.last.ok && gw.webhook.url === webhookUrl ? (
+          <Note tone="error">
+            Pengiriman terakhir gagal ({gw.webhook.last.error}) {ago(gw.webhook.last.at)}. Klik Sambungkan ulang.
+          </Note>
+        ) : (
+          <Note tone="warn">Belum tersambung. Tanpa ini, balasan calon klien tidak sampai ke MFWEB.</Note>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" disabled={!!busy || hasChanges} onClick={() => void act(3, "gw_setup_webhook", { webhookUrl })} className="h-9 rounded-xl bg-[#1E242E] text-xs text-white hover:bg-slate-800">
+            {busy === "gw_setup_webhook" && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+            {webhookOk ? "Sambungkan ulang" : "Sambungkan otomatis"}
+          </Button>
+          <Button type="button" variant="outline" disabled={!!busy} onClick={() => void act(3, "gw_test_webhook")} className={btn}>
+            {busy === "gw_test_webhook" && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+            Tes
           </Button>
         </div>
-      </Field>
-      <Field label="URL Webhook untuk gateway (WEBHOOK_URL di VPS)">
-        <CopyLine text={`${origin}/api/webhooks/wa-gateway`} />
-      </Field>
+        {stepMsg(3)}
+        <details className="text-xs text-slate-500">
+          <summary className="cursor-pointer select-none">Detail teknis</summary>
+          <div className="mt-2 space-y-2">
+            <p>URL tujuan:</p>
+            <CopyLine text={webhookUrl} />
+            <p>Secret: {form.wa_gateway_webhook_secret ? "tersimpan" : "belum ada"} (diatur oleh tombol Sambungkan, tidak perlu disalin ke VPS).</p>
+          </div>
+        </details>
+      </Step>
+
+      <Step n={4} title="Pakai gateway untuk mengirim" state={reachableOk ? (form.wa_provider === "gateway" ? "done" : "todo") : "locked"}>
+        <Field label="Pengirim WhatsApp" hint="Automation memakai nomor yang dipilih di sini. Jika gateway gagal, pesan otomatis jatuh ke Fonnte sebagai cadangan.">
+          <select
+            value={form.wa_provider === "gateway" ? "gateway" : ""}
+            onChange={(e) => setForm((f) => ({ ...f, wa_provider: e.target.value }))}
+            className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900"
+          >
+            <option value="">Fonnte</option>
+            <option value="gateway">Gateway sendiri (nomor di langkah 2)</option>
+          </select>
+        </Field>
+        {form.wa_provider === "gateway" && !linked && <Note tone="warn">Nomor belum tertaut, jadi pesan akan terkirim lewat Fonnte.</Note>}
+      </Step>
     </div>
   );
 }

@@ -269,6 +269,11 @@ export default function SettingsClient({
     setActiveTab(section.tab);
     setOpenSections((current) => ({ ...current, [section.id]: true }));
   };
+  // Values the server already saved (e.g. the webhook secret): update both copies so a later Save can't overwrite them with stale ones.
+  const applySaved = (values: Record<string, string>) => {
+    setForm((f) => ({ ...f, ...values }));
+    setSavedForm((f) => ({ ...f, ...values }));
+  };
   const resetChanges = () => {
     setForm(savedForm);
     setError("");
@@ -1621,8 +1626,8 @@ export default function SettingsClient({
           <CollapsibleSection id="autoControl" title="Kontrol & Status" description="Saklar utama automation, kondisi gateway, antrean lead, dan tombol tes." summary={sectionSummary.autoControl} hidden={!sectionVisible("autoControl")} open={openSections.autoControl} onToggle={toggleSection}>
             <AutomationControl form={form} set={(k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))} hasChanges={hasChanges} />
           </CollapsibleSection>
-          <CollapsibleSection id="autoGateway" title="WA Gateway" description="Koneksi ke gateway WhatsApp di VPS. Nilai di sini menggantikan env WA_* di Vercel." summary={sectionSummary.autoGateway} hidden={!sectionVisible("autoGateway")} open={openSections.autoGateway} onToggle={toggleSection}>
-            <WaGatewayPanel form={form} set={set} setForm={setForm} />
+          <CollapsibleSection id="autoGateway" title="WA Gateway" description="Empat langkah berurutan: hubungkan, tautkan nomor, terima balasan, lalu pakai untuk mengirim." summary={sectionSummary.autoGateway} hidden={!sectionVisible("autoGateway")} open={openSections.autoGateway} onToggle={toggleSection}>
+            <WaGatewayPanel form={form} set={set} setForm={setForm} hasChanges={hasChanges} applySaved={applySaved} />
           </CollapsibleSection>
           <CollapsibleSection id="autoTargets" title="Target Lead & Batas Harian" description="Apa yang dicari Lead Finder otomatis dan seberapa banyak pesan dikirim per hari." summary={sectionSummary.autoTargets} hidden={!sectionVisible("autoTargets")} open={openSections.autoTargets} onToggle={toggleSection}>
             <LeadTargetPanel form={form} set={set} setText={setText} />

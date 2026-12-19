@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse, after } from "next/server";
 import { handleInboundReply } from "@/lib/automation/outreach";
-import { getConfig } from "@/lib/runtimeConfig";
+import { clearConfigCache, getConfig } from "@/lib/runtimeConfig";
 import { getAdminPhone, getSiteSettings } from "@/lib/siteSettings";
 import { findLeadsBySender, handleInboundText } from "@/lib/waInbound";
 import { sendWA } from "@/lib/whatsapp";
@@ -45,7 +45,12 @@ function senderPhoneId(msg: WaMessage): string | null {
 }
 
 export async function POST(req: NextRequest) {
-  const secret = await getConfig("wa_gateway_webhook_secret");
+  let secret = await getConfig("wa_gateway_webhook_secret");
+  if (!secret || !secretMatches(req, secret)) {
+    // The secret may have just been changed in admin on another instance: re-read once, skipping the cache.
+    clearConfigCache();
+    secret = await getConfig("wa_gateway_webhook_secret");
+  }
   if (!secret) {
     return NextResponse.json({ ok: false, error: "Gateway webhook not configured" }, { status: 503 });
   }
