@@ -46,6 +46,9 @@ const securityHeaders = [
       // Worker: dibutuhkan Clarity untuk session recording
       "worker-src blob: 'self'",
 
+      // Iframe: Google Maps embed (dipakai halaman demo klien)
+      "frame-src 'self' https://www.google.com https://maps.google.com",
+
       // Izinkan embed hanya dari domain sendiri, dibutuhkan untuk preview PDF internal
       "frame-ancestors 'self'",
     ].join("; "),
