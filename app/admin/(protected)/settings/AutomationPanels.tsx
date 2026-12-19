@@ -288,7 +288,7 @@ export function AutomationAiPanel({ form, set, setText }: { form: Form; set: (k:
           value={form.automation_knowledge ?? ""}
           onChange={setText("automation_knowledge")}
           maxLength={6000}
-          placeholder={"Layanan: landing page, company profile, toko online, web app, SEO, voice over iklan.\nAlur: konsultasi gratis → penawaran → DP → desain → revisi → live.\nEstimasi: landing page 3-5 hari kerja, company profile 1-2 minggu.\nContoh hasil: https://mfweb.maffisorp.id/portofolio\nJangan dijanjikan: diskon di luar harga resmi, tanggal selesai pasti."}
+          placeholder={"Layanan: landing page, company profile, toko online, web app, SEO, voice over iklan.\nAlur: konsultasi gratis → penawaran → DP → desain → revisi → live.\nEstimasi: landing page 3-5 hari kerja, company profile 1-2 minggu.\nContoh hasil: https://mfweb.maffisorp.id/portfolio\nJangan dijanjikan: diskon di luar harga resmi, tanggal selesai pasti."}
           className={`${textareaCls} min-h-48`}
         />
       </Field>
