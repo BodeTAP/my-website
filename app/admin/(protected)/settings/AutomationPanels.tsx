@@ -252,8 +252,8 @@ export function AutomationAiPanel({ form, set }: { form: Form; set: (k: string) 
       <Field label="Gemini API Key" hint="Gratis dari Google AI Studio. Kosong = env GEMINI_API_KEY.">
         <Input type="password" autoComplete="off" value={form.gemini_api_key ?? ""} onChange={set("gemini_api_key")} className={inputCls} />
       </Field>
-      <Field label="Model Gemini" hint="Kosong = gemini-2.5-flash. Ganti jika Google mengubah nama model.">
-        <Input value={form.automation_gemini_model ?? ""} onChange={set("automation_gemini_model")} placeholder="gemini-2.5-flash" className={inputCls} />
+      <Field label="Model Gemini" hint="Kosong = gemini-3.5-flash-lite. Ganti jika Google mengubah nama model.">
+        <Input value={form.automation_gemini_model ?? ""} onChange={set("automation_gemini_model")} placeholder="gemini-3.5-flash-lite" className={inputCls} />
       </Field>
     </div>
   );

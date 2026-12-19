@@ -3,7 +3,7 @@ import type { ZodType } from "zod";
 import { getConfig } from "@/lib/runtimeConfig";
 
 // Free-tier model; override with AUTOMATION_GEMINI_MODEL if Google renames/retires it.
-const DEFAULT_MODEL = "gemini-2.5-flash";
+const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 
 /** One JSON-mode Gemini call, validated against `schema`. Throws on any failure. */
 export async function geminiJson<T>(system: string, user: string, schema: ZodType<T>): Promise<T> {
