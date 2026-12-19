@@ -259,16 +259,25 @@ export function AutomationAiPanel({ form, set }: { form: Form; set: (k: string) 
   );
 }
 
-export function AutomationCronPanel() {
+export function AutomationCronPanel({ form, set, setForm }: { form: Form; set: (k: string) => (e: ChangeEvent<HTMLInputElement>) => void; setForm: SetForm }) {
   const origin = typeof window === "undefined" ? "https://domain-anda" : window.location.origin;
   return (
-    <div className="space-y-3">
-      <p className="text-sm text-slate-600">
-        Vercel gratis tidak punya cron per-menit, jadi pemicunya satu kali pasang di VPS (<code>crontab -e</code>). Ganti <code>SECRET</code> dengan
-        nilai env <code>CRON_SECRET</code> yang sudah ada di Vercel.
-      </p>
-      <CopyLine text={`*/5 * * * * curl -s -H "Authorization: Bearer SECRET" ${origin}/api/cron/outreach-send`} />
-      <CopyLine text={`0 8 * * * curl -s -H "Authorization: Bearer SECRET" ${origin}/api/cron/outreach-scout`} />
+    <div className="space-y-5">
+      <Field label="Secret Cron" hint="Kunci yang dipakai cron VPS untuk memanggil endpoint automation. Kosong = env CRON_SECRET di Vercel.">
+        <div className="flex gap-2">
+          <Input type="password" autoComplete="off" value={form.cron_secret ?? ""} onChange={set("cron_secret")} className={inputCls} />
+          <Button type="button" variant="outline" onClick={() => setForm((f) => ({ ...f, cron_secret: randomSecret() }))} className="h-10 shrink-0 rounded-xl border-slate-200 text-xs">
+            Buat baru
+          </Button>
+        </div>
+      </Field>
+      <div className="space-y-3">
+        <p className="text-sm text-slate-600">
+          Vercel gratis tidak punya cron per-menit, jadi pemicunya dipasang sekali di VPS (<code>crontab -e</code>). Ganti <code>SECRET</code> dengan isi kolom di atas.
+        </p>
+        <CopyLine text={`*/5 * * * * curl -s -H "Authorization: Bearer SECRET" ${origin}/api/cron/outreach-send`} />
+        <CopyLine text={`0 1 * * * curl -s -H "Authorization: Bearer SECRET" ${origin}/api/cron/outreach-scout`} />
+      </div>
     </div>
   );
 }

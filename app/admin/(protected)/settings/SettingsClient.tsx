@@ -1631,7 +1631,7 @@ export default function SettingsClient({
             <AutomationAiPanel form={form} set={set} />
           </CollapsibleSection>
           <CollapsibleSection id="autoCron" title="Penjadwalan (Cron VPS)" description="Dua baris crontab yang menjalankan pencarian dan pengiriman." summary={sectionSummary.autoCron} hidden={!sectionVisible("autoCron")} open={openSections.autoCron} onToggle={toggleSection}>
-            <AutomationCronPanel />
+            <AutomationCronPanel form={form} set={set} setForm={setForm} />
           </CollapsibleSection>
           <CollapsibleSection id="autoMcp" title="Integrasi Claude (MCP)" description="Kunci untuk memakai Lead Finder dari Claude." summary={sectionSummary.autoMcp} hidden={!sectionVisible("autoMcp")} open={openSections.autoMcp} onToggle={toggleSection}>
             <McpPanel form={form} set={set} />

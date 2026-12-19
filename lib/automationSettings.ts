@@ -12,6 +12,7 @@ export const AUTOMATION_SETTING_DEFAULTS: Record<string, string> = {
   gemini_api_key: "",
   google_places_api_key: "",
   mcp_api_key: "",
+  cron_secret: "",
   wa_provider: "",
   wa_gateway_url: "",
   wa_gateway_api_key: "",
