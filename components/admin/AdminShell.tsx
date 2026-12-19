@@ -389,7 +389,7 @@ export default function AdminShell({ children, allowedModules, isSuperAdmin }: A
     <div className="min-h-screen flex bg-[#F8F9FA]">
       {/* ── Desktop sidebar ─────────────────────────────── */}
       <div
-        className={`hidden lg:flex shrink-0 border-r border-slate-800/90 flex-col z-20 shadow-xs overflow-hidden transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`hidden lg:flex sticky top-0 h-screen shrink-0 border-r border-slate-800/90 flex-col z-20 shadow-xs overflow-hidden transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           sidebarCollapsed ? "w-20" : "w-72"
         }`}
       >
