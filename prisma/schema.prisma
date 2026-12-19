@@ -241,13 +241,43 @@ model Lead {
   waOptOutAt      DateTime?
   waOptOutReason  String?
   doNotContact    Boolean             @default(false)
+  // AI outreach automation (null = lead is not managed by the automation)
+  outreachStage   OutreachStage?
+  outreachFacts   Json?
+  outreachNote    String?
+  autoReplyCount  Int                 @default(0)
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
 
   proposals           Proposal[]
   broadcastRecipients BroadcastRecipient[]
+  messages            LeadMessage[]
 
   @@map("leads")
+}
+
+enum OutreachStage {
+  QUEUED
+  OPENER_SENT
+  CONVERSING
+  READY
+  STOPPED
+}
+
+/// Conversation log of the outreach automation. direction: "OUT" | "IN"; kind: "OPENER" | "REPLY" | "INBOUND".
+model LeadMessage {
+  id        String   @id @default(cuid())
+  leadId    String
+  direction String
+  kind      String
+  body      String
+  createdAt DateTime @default(now())
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, createdAt])
+  @@index([direction, kind, createdAt])
+  @@map("lead_messages")
 }
 
 model LeadFinderSocialScanCache {

@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
-import { NextRequest, NextResponse } from "next/server";
-import { handleInboundText } from "@/lib/waInbound";
+import { NextRequest, NextResponse, after } from "next/server";
+import { handleInboundReply } from "@/lib/automation/outreach";
+import { findLeadsBySender, handleInboundText } from "@/lib/waInbound";
 import { sendWA } from "@/lib/whatsapp";
 
 // Envelope sent by @open-wa/integration-webhook (wa-gateway/).
@@ -74,9 +75,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, ignored: "not_1to1_text" });
     }
 
-    return NextResponse.json(
-      await handleInboundText({ text, sender: from, deviceNumber: "", source: "wa_gateway", logTag: "WA Gateway Webhook" }),
-    );
+    const result = await handleInboundText({ text, sender: from, deviceNumber: "", source: "wa_gateway", logTag: "WA Gateway Webhook" });
+
+    // AI conversation: runs after the response so the gateway is not kept waiting.
+    // Opt-outs were just applied above (doNotContact), and the handler re-checks it.
+    after(async () => {
+      try {
+        const leads = await findLeadsBySender(from);
+        const active = leads.find((l) => l.outreachStage === "OPENER_SENT" || l.outreachStage === "CONVERSING");
+        if (active) await handleInboundReply(active.id, text);
+      } catch (err) {
+        console.error("[WA Gateway Webhook] AI reply", err);
+      }
+    });
+
+    return NextResponse.json(result);
   } catch (err) {
     console.error("[WA Gateway Webhook]", err);
     return NextResponse.json({ ok: false }, { status: 500 });

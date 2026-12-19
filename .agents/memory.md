@@ -106,6 +106,20 @@ user confirms a lasting preference, project decision, or important current state
   shares opt-in/out logic with Fonnte via `lib/waInbound.ts`. Phase 2
   (multi-tenant product) is deferred until Phase 1 is stable.
 
+- On 2026-12-19, built autonomous outreach (`lib/automation/*`): VPS cron hits
+  `/api/cron/outreach-scout` (Places search for leads without website, queued
+  as `Lead.outreachStage=QUEUED`) and `/api/cron/outreach-send` (one Gemini-
+  drafted opener per call, Mon–Sat 09–17 WIB, random 6–14 min gap, daily cap
+  `AUTOMATION_DAILY_CAP` default 10, counted from `lead_messages` in the DB,
+  not Redis). Inbound replies on the wa-gateway webhook are answered by
+  Gemini (`handleInboundReply`, max 6 per lead, prices only from the table in
+  `guards.ts`, linted); on READY/escalation the owner's WA is notified. Kill
+  switch: SiteSetting `automation_enabled` = "true" (default off). User
+  explicitly chose fully automatic sending, overriding the earlier
+  approve-first rule. AI discloses it is an automated assistant if asked.
+  Migration `20261219120000_add_outreach_automation` NOT yet applied; env
+  `GEMINI_API_KEY`, `CRON_SECRET`, `AUTOMATION_TARGETS` pending.
+
 ## Current Focus
 
 - Portal Invoice Generator is implemented as a client document generator using

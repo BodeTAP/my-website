@@ -2,6 +2,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("@/lib/waInbound", () => ({
   handleInboundText: vi.fn(async () => ({ ok: true, optedIn: true })),
+  findLeadsBySender: vi.fn(async () => []),
+}));
+
+vi.mock("@/lib/automation/outreach", () => ({ handleInboundReply: vi.fn(async () => ({})) }));
+
+// `after` needs a request scope; run the callback inline for tests.
+vi.mock("next/server", async (orig) => ({
+  ...(await orig<typeof import("next/server")>()),
+  after: (fn: () => unknown) => void fn(),
 }));
 
 vi.mock("@/lib/whatsapp", () => ({

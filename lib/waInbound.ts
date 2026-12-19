@@ -12,6 +12,7 @@ type MatchedLead = {
   whatsapp: string;
   waOptInStatus: "UNKNOWN" | "OPTED_IN" | "OPTED_OUT";
   doNotContact: boolean;
+  outreachStage: "QUEUED" | "OPENER_SENT" | "CONVERSING" | "READY" | "STOPPED" | null;
 };
 
 function phoneCandidates(raw: string): string[] {
@@ -39,7 +40,7 @@ function uniqueByPhone(leads: MatchedLead[]): MatchedLead[] {
   });
 }
 
-async function findLeadsBySender(sender: string): Promise<MatchedLead[]> {
+export async function findLeadsBySender(sender: string): Promise<MatchedLead[]> {
   const candidates = phoneCandidates(sender);
   const normalizedSender = normalizePhone(sender);
   const lastDigits = normalizedSender.slice(-8);
@@ -57,6 +58,7 @@ async function findLeadsBySender(sender: string): Promise<MatchedLead[]> {
       whatsapp: true,
       waOptInStatus: true,
       doNotContact: true,
+      outreachStage: true,
     },
   });
 
@@ -175,7 +177,9 @@ export async function handleInboundText(input: {
   // Resolve the device-specific API key so the reply comes from the same number
   const deviceApiKey = await getFonnteKeyForDevice(deviceNumber);
 
-  const autoReplies = settings.autoReplyOptIn
+  // A lead mid-conversation with the AI replier ("ok", "iya"…) must not also get the promo template.
+  const inAiConversation = leads.some((l) => l.outreachStage === "OPENER_SENT" || l.outreachStage === "CONVERSING");
+  const autoReplies = settings.autoReplyOptIn && !inAiConversation
     ? await Promise.all(
         leadsToAutoReply.map(async (lead) => ({
           leadId: lead.id,

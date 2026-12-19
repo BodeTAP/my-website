@@ -1,0 +1,44 @@
+import { describe, it, expect } from "vitest";
+import { isSendWindow, lintOpener, lintReply, startOfWibDay } from "@/lib/automation/guards";
+
+describe("lintOpener", () => {
+  const ok = "Halo, dari MFWEB. Klinik Anda punya rating 4,8 dari 120 ulasan tapi belum ada website di Google Maps. Apakah sudah terpikir punya website sendiri?";
+  it("accepts a short observant question", () => expect(lintOpener(ok, "Jl. X, Bekasi")).toBeNull());
+  it("rejects missing question, links, prices, long text", () => {
+    expect(lintOpener("Halo, kami buat website.", "")).toMatch(/pertanyaan/);
+    expect(lintOpener("Cek mfweb.maffisorp.id ya?", "")).toMatch(/tautan/);
+    expect(lintOpener("Website mulai Rp800 ribu, mau?", "")).toMatch(/harga/);
+    expect(lintOpener(`${"kata ".repeat(61)}?`, "")).toMatch(/60 kata/);
+  });
+  it("only mentions Karawang for Karawang leads", () => {
+    const t = "Dari MFWEB di Karawang, sudah punya website?";
+    expect(lintOpener(t, "Jl. A, Bekasi")).toMatch(/Karawang/);
+    expect(lintOpener(t, "Jl. A, Karawang Barat")).toBeNull();
+  });
+});
+
+describe("lintReply", () => {
+  it("allows prices from the table and rejects invented ones", () => {
+    expect(lintReply("Landing page Rp800 ribu ya kak, mau dibuatkan contohnya?")).toBeNull();
+    expect(lintReply("Company profile Rp1,5-3,5 juta, tergantung halaman.")).toBeNull();
+    expect(lintReply("Cukup Rp300 ribu saja kak")).toMatch(/harga tidak dikenal/);
+    expect(lintReply("Toko online 2 juta")).toMatch(/harga tidak dikenal/);
+  });
+  it("ignores non-money numbers and rejects foreign links", () => {
+    expect(lintReply("Ada 3 contoh desain, mau saya kirim?")).toBeNull();
+    expect(lintReply("Lihat https://evil.example/x")).toMatch(/tautan/);
+    expect(lintReply("Lihat https://mfweb.maffisorp.id")).toBeNull();
+  });
+});
+
+describe("send window (WIB)", () => {
+  it("is Mon–Sat 09–17 WIB", () => {
+    expect(isSendWindow(new Date("2026-12-21T03:00:00Z"))).toBe(true); // Mon 10:00 WIB
+    expect(isSendWindow(new Date("2026-12-21T01:00:00Z"))).toBe(false); // Mon 08:00 WIB
+    expect(isSendWindow(new Date("2026-12-21T10:00:00Z"))).toBe(false); // Mon 17:00 WIB
+    expect(isSendWindow(new Date("2026-12-20T03:00:00Z"))).toBe(false); // Sun
+  });
+  it("start of WIB day is 17:00Z the day before", () => {
+    expect(startOfWibDay(new Date("2026-12-21T03:00:00Z")).toISOString()).toBe("2026-12-20T17:00:00.000Z");
+  });
+});
