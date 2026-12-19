@@ -43,7 +43,7 @@ export async function GET() {
     }
   }
 
-  const [stages, sentToday, ready] = await Promise.all([
+  const [stages, sentToday, ready, queue] = await Promise.all([
     prisma.lead.groupBy({ by: ["outreachStage"], where: { outreachStage: { not: null } }, _count: true }),
     prisma.leadMessage.count({ where: { direction: "OUT", kind: "OPENER", createdAt: { gte: startOfWibDay() } } }),
     prisma.lead.findMany({
@@ -51,6 +51,12 @@ export async function GET() {
       orderBy: { updatedAt: "desc" },
       take: 5,
       select: { id: true, businessName: true, whatsapp: true, outreachNote: true },
+    }),
+    prisma.lead.findMany({
+      where: { outreachStage: "QUEUED" },
+      orderBy: { createdAt: "asc" }, // same order runSendOne picks them
+      take: 20,
+      select: { id: true, businessName: true, whatsapp: true, outreachFacts: true },
     }),
   ]);
 
@@ -61,10 +67,14 @@ export async function GET() {
     stages: Object.fromEntries(stages.map((s) => [s.outreachStage, s._count])),
     sentToday,
     ready,
+    queue,
   });
 }
 
-const actionSchema = z.object({ action: z.enum(["test_wa", "test_gemini", "run_scout", "run_send"]) });
+const actionSchema = z.object({
+  action: z.enum(["test_wa", "test_gemini", "run_scout", "run_send", "skip_lead"]),
+  leadId: z.string().min(1).optional(),
+});
 
 /** Manual one-shot actions for checking the setup from the admin page. */
 export async function POST(req: Request) {
@@ -105,6 +115,15 @@ export async function POST(req: Request) {
       case "test_gemini": {
         const out = await geminiJson('Balas JSON {"ok": true}.', "ping", z.object({ ok: z.boolean() }));
         return NextResponse.json({ ok: out.ok, message: "Gemini merespons dengan benar." });
+      }
+      case "skip_lead": {
+        if (!parsed.data.leadId) return NextResponse.json({ error: "leadId wajib" }, { status: 400 });
+        // Only queued leads: a lead already contacted must keep its conversation state.
+        const { count } = await prisma.lead.updateMany({
+          where: { id: parsed.data.leadId, outreachStage: "QUEUED" },
+          data: { outreachStage: "STOPPED", outreachNote: "Dilewati manual dari antrean" },
+        });
+        return NextResponse.json({ ok: count > 0, message: count > 0 ? "Lead dikeluarkan dari antrean." : "Lead tidak ada di antrean." });
       }
       case "run_scout":
         return NextResponse.json({ ok: true, result: await runScout() });

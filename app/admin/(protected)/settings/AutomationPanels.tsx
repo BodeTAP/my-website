@@ -47,6 +47,7 @@ type Status = {
   stages: Record<string, number>;
   sentToday: number;
   ready: { id: string; businessName: string; whatsapp: string; outreachNote: string | null }[];
+  queue: { id: string; businessName: string; whatsapp: string; outreachFacts: { category?: string; address?: string; rating?: number | null; ratingCount?: number | null } | null }[];
 };
 
 const STAGE_LABEL: Record<string, string> = {
@@ -79,13 +80,13 @@ export function AutomationControl({ form, set, hasChanges }: { form: Form; set: 
     void load();
   }, [load]);
 
-  const run = async (action: string) => {
-    setBusy(action);
+  const run = async (action: string, leadId?: string) => {
+    setBusy(leadId ?? action);
     setMessage("");
     const res = await fetch("/api/admin/automation", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action }),
+      body: JSON.stringify({ action, leadId }),
     });
     const data = (await res.json().catch(() => ({}))) as { message?: string; result?: unknown; error?: string };
     setMessage(data.message ?? (data.result ? JSON.stringify(data.result) : (data.error ?? "Gagal")));
@@ -162,6 +163,28 @@ export function AutomationControl({ form, set, hasChanges }: { form: Form; set: 
             <div key={l.id} className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm">
               <b className="text-slate-900">{l.businessName}</b> <span className="text-slate-600">· {l.whatsapp}</span>
               {l.outreachNote && <p className="mt-0.5 text-slate-600">{l.outreachNote}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {status && status.queue.length > 0 && (
+        <div className="space-y-2">
+          <Label className="text-slate-700 font-medium text-xs">
+            Antrean berikutnya ({status.queue.length} teratas dari {status.stages.QUEUED ?? 0}, urutan kirim dari atas)
+          </Label>
+          {status.queue.map((l) => (
+            <div key={l.id} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+              <div className="min-w-0 flex-1">
+                <b className="text-slate-900">{l.businessName}</b> <span className="text-slate-600">· {l.whatsapp}</span>
+                <p className="truncate text-xs text-slate-500">
+                  {[l.outreachFacts?.category, l.outreachFacts?.rating ? `★ ${l.outreachFacts.rating} (${l.outreachFacts.ratingCount ?? 0})` : null, l.outreachFacts?.address].filter(Boolean).join(" · ")}
+                </p>
+              </div>
+              <Button type="button" variant="outline" disabled={!!busy} onClick={() => void run("skip_lead", l.id)} className="h-8 shrink-0 rounded-lg border-slate-200 text-xs">
+                {busy === l.id && <Loader2 className="mr-1.5 h-3 w-3 animate-spin" />}
+                Lewati
+              </Button>
             </div>
           ))}
         </div>
