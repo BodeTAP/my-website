@@ -93,9 +93,14 @@ user confirms a lasting preference, project decision, or important current state
   (payload `from`/`sender.id` as `628…@c.us`) and `session.logout`.
   WhatsApp often hides senders behind privacy `@lid` ids; the gateway resolves
   them to phone numbers, and the Next.js route also reads
-  `sender.phoneNumber`. Targets the user's VPS (4 CPU / 4 GB RAM, already
-  running other programs; was down/unreachable on port 22, so NOT deployed
-  yet). Next.js: `sendWA()` uses the gateway when `WA_PROVIDER=gateway` and
+  `sender.phoneNumber`. DEPLOYED 2026-12-19 on the user's VPS (191.222.38.69,
+  Ubuntu 24.04, 4 CPU / 4 GB, also runs bodestudio_office/licensing) at
+  `/opt/wa-gateway` (copied via SSH, not git-cloned), public at
+  `https://wa.maffisorp.id` through its own Cloudflare Tunnel (remote-managed,
+  token in `.env`; no ports opened, matching the bodestudio apps). Linked by
+  pairing code (`WA_PAIR_PHONE`) because terminal QR over SSH was
+  unscannable. Restart reconnects without re-linking; ~54 MB RAM. Vercel
+  `WA_*` env and merging `feat/wa-gateway` were still pending. Next.js: `sendWA()` uses the gateway when `WA_PROVIDER=gateway` and
   falls back to Fonnte; broadcasts (`sendWABatch*`) still use Fonnte. Inbound
   webhook `/api/webhooks/wa-gateway` (header `x-webhook-secret`, fail-closed)
   shares opt-in/out logic with Fonnte via `lib/waInbound.ts`. Phase 2
