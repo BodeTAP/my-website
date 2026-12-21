@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { fetchPaymentChannels } from "@/lib/tripay";
 import { sendWA } from "@/lib/whatsapp";
+import { getAdminPhone, getSiteSettings } from "@/lib/siteSettings";
 import { subHours } from "date-fns";
 import { after } from "next/server";
 
@@ -40,7 +41,7 @@ export async function GET(req: NextRequest) {
     const shouldAlert = !lastAlert || new Date(lastAlert.value) < subHours(new Date(), 1);
 
     if (shouldAlert) {
-      const adminPhone = process.env.ADMIN_WHATSAPP_NUMBER;
+      const adminPhone = getAdminPhone(await getSiteSettings());
       if (adminPhone) {
         after(async () => {
           await sendWA(adminPhone, "🚨 Tripay payment channels tidak bisa diakses");

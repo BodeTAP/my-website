@@ -3,8 +3,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/prisma", () => ({ prisma: { siteSetting: { findMany: vi.fn(async () => []) } } }));
 vi.mock("@/lib/getFonnteKey", () => ({ getFonnteKey: vi.fn(async () => "fonnte-key") }));
+vi.mock("@/lib/fonnte", () => ({ fonnteValidateNumbers: vi.fn(async () => ({ status: true, not_registered: ["628999999999"] })) }));
 
-import { sendWA } from "@/lib/whatsapp";
+import { notOnWhatsApp, sendWA } from "@/lib/whatsapp";
 
 const fetchMock = vi.fn();
 
@@ -50,6 +51,24 @@ describe("sendWA provider switch", () => {
     expect(await sendWA("08123456789", "hi")).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1][0]).toBe("https://api.fonnte.com/send");
+  });
+
+  it("never falls back to Fonnte for gateway-only sends, and passes typing/read options", async () => {
+    vi.stubEnv("WA_PROVIDER", "gateway");
+    fetchMock.mockResolvedValueOnce(jsonResponse({ error: "not ready" }, 503));
+    expect(await sendWA("08123456789", "hi", undefined, { gatewayOnly: true, typingMs: 5000, markRead: true })).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ to: "628123456789@c.us", content: "hi", typingMs: 5000, markRead: true });
+  });
+
+  it("checks WhatsApp registration through the gateway, falling back to Fonnte", async () => {
+    vi.stubEnv("WA_PROVIDER", "gateway");
+    fetchMock.mockResolvedValueOnce(jsonResponse({ registered: ["628123456789"], notRegistered: ["628111111111"] }));
+    expect([...(await notOnWhatsApp(["08123456789", "08111111111"]))]).toEqual(["628111111111"]);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://wa.example.com/api/checkNumbers");
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ error: "down" }, 503));
+    expect([...(await notOnWhatsApp(["08123456789"]))]).toEqual(["628999999999"]);
   });
 
   it("rejects invalid numbers before any network call", async () => {

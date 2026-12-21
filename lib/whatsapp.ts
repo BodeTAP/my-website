@@ -1,4 +1,5 @@
 import "server-only";
+import { fonnteValidateNumbers } from "./fonnte";
 import { getFonnteKey } from "./getFonnteKey";
 import { getConfig } from "./runtimeConfig";
 
@@ -19,42 +20,131 @@ export function normalizePhone(raw: string): string {
   return n;
 }
 
-/** Send via the self-hosted open-wa gateway (separate `wa-gateway` repo). Returns true on success. */
-async function sendViaGateway(phone: string, message: string): Promise<boolean> {
+type GatewayResult = { status: number; data: Record<string, unknown> | null };
+
+/** One authenticated call to the self-hosted gateway (separate `wa-gateway` repo); null when it is not configured or unreachable. */
+async function gatewayPost(path: string, body: unknown, timeoutMs = 20_000): Promise<GatewayResult | null> {
   const url = (await getConfig("wa_gateway_url")).replace(/\/$/, "");
   const key = await getConfig("wa_gateway_api_key");
   if (!url || !key) {
     console.error("[WA Gateway] URL / API key belum dikonfigurasi (Admin → Pengaturan → Automation)");
-    return false;
+    return null;
   }
-
   try {
-    const res = await fetch(`${url}/api/sendText`, {
+    const res = await fetch(`${url}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-API-Key": key },
-      body: JSON.stringify({ to: `${phone}@c.us`, content: message }),
-      signal: AbortSignal.timeout(20_000),
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
     });
-    const data = (await res.json().catch(() => null)) as { success?: boolean } | null;
-    if (!res.ok || !data?.success) {
-      console.error("[WA Gateway] error:", res.status, JSON.stringify(data));
-      return false;
-    }
-    console.log("[WA Gateway] Terkirim ke", phone);
-    return true;
+    return { status: res.status, data: (await res.json().catch(() => null)) as Record<string, unknown> | null };
   } catch (err) {
-    console.error("[WA Gateway] Fetch error:", err);
+    console.error(`[WA Gateway] ${path} fetch error:`, err);
+    return null;
+  }
+}
+
+type SendOptions = {
+  /** Never fall back to Fonnte: replies must come from the number the AI conversation runs on. */
+  gatewayOnly?: boolean;
+  /** Show "typing…" this long before sending (gateway only, max 20s). */
+  typingMs?: number;
+  /** Blue-tick the contact's unread messages first (gateway only). */
+  markRead?: boolean;
+};
+
+async function sendViaGateway(phone: string, message: string, opts: SendOptions = {}): Promise<boolean> {
+  const extra = {
+    ...(opts.typingMs ? { typingMs: opts.typingMs } : {}),
+    ...(opts.markRead ? { markRead: true } : {}),
+  };
+  const result = await gatewayPost(
+    "/api/sendText",
+    { to: `${phone}@c.us`, content: message, ...extra },
+    20_000 + (opts.typingMs ?? 0),
+  );
+  if (!result || result.status !== 200 || !result.data?.success) {
+    if (result) console.error("[WA Gateway] error:", result.status, JSON.stringify(result.data));
+    return false;
+  }
+  console.log("[WA Gateway] Terkirim ke", phone);
+  return true;
+}
+
+/** True when the gateway answers and its WhatsApp session is linked. */
+export async function gatewayOnline(): Promise<boolean> {
+  const url = (await getConfig("wa_gateway_url")).replace(/\/$/, "");
+  if (!url) return false;
+  try {
+    const res = await fetch(`${url}/health`, { signal: AbortSignal.timeout(10_000) });
+    const data = (await res.json().catch(() => null)) as { connected?: boolean } | null;
+    return res.ok && data?.connected === true;
+  } catch {
     return false;
   }
 }
 
+/** Send a file (e.g. an invoice PDF) through the gateway. Fonnte has no equivalent here, so false means "not sent". */
+export async function sendWADocument(
+  to: string,
+  file: { bytes: Uint8Array; filename: string; mimetype?: string; caption?: string },
+): Promise<boolean> {
+  const phone = normalizePhone(to);
+  if (phone.length < 10) return false;
+  const result = await gatewayPost(
+    "/api/sendDocument",
+    {
+      to: `${phone}@c.us`,
+      base64: Buffer.from(file.bytes).toString("base64"),
+      filename: file.filename,
+      mimetype: file.mimetype ?? "application/pdf",
+      caption: file.caption,
+    },
+    60_000,
+  );
+  const ok = result?.status === 200 && result.data?.success === true;
+  if (!ok) console.error("[WA Gateway] sendDocument gagal:", result?.status, JSON.stringify(result?.data));
+  return ok;
+}
+
+/**
+ * Normalized numbers that are NOT registered on WhatsApp. Best-effort: the gateway is asked
+ * first, then Fonnte; when neither can answer, an empty set (nothing is filtered out).
+ */
+export async function notOnWhatsApp(rawPhones: string[]): Promise<Set<string>> {
+  const phones = [...new Set(rawPhones.map(normalizePhone).filter((p) => p.length >= 10))];
+  if (phones.length === 0) return new Set();
+
+  if ((await getConfig("wa_provider")) === "gateway") {
+    const missing = new Set<string>();
+    let answered = true;
+    for (let i = 0; i < phones.length && answered; i += 50) {
+      const result = await gatewayPost("/api/checkNumbers", { numbers: phones.slice(i, i + 50) }, 30_000);
+      const list = result?.status === 200 ? result.data?.notRegistered : null;
+      if (Array.isArray(list)) list.forEach((n) => missing.add(normalizePhone(String(n))));
+      else answered = false;
+    }
+    if (answered) return missing;
+  }
+
+  try {
+    const key = await getFonnteKey();
+    if (!key) return new Set();
+    const validation = await fonnteValidateNumbers(key, phones);
+    return validation.status ? new Set(validation.not_registered.map((n) => normalizePhone(n))) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
 /** Send a WhatsApp message. Uses the self-hosted gateway when WA_PROVIDER=gateway,
- *  falling back to Fonnte if the gateway fails. Returns true on success.
+ *  falling back to Fonnte if the gateway fails (unless `opts.gatewayOnly`). Returns true on success.
  *  Pass apiKey explicitly for bulk sends (pre-fetched via getFonnteKey from lib/getFonnteKey). */
 export async function sendWA(
   to: string,
   message: string,
   apiKey?: string,
+  opts: SendOptions = {},
 ): Promise<boolean> {
   if (!to?.trim()) {
     console.warn("[WA] Nomor tujuan kosong — pesan tidak dikirim");
@@ -67,7 +157,8 @@ export async function sendWA(
     return false;
   }
 
-  if ((await getConfig("wa_provider")) === "gateway" && (await sendViaGateway(phone, message))) {
+  if (opts.gatewayOnly) return sendViaGateway(phone, message, opts);
+  if ((await getConfig("wa_provider")) === "gateway" && (await sendViaGateway(phone, message, opts))) {
     return true;
   }
 

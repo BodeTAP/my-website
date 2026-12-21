@@ -3,9 +3,8 @@ import { randomUUID } from "crypto";
 import { requireAdmin } from "@/lib/auth";
 import { requireApiPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
-import { sendWABatchRotated, normalizePhone } from "@/lib/whatsapp";
-import { getFonnteKeys, getFonnteKey } from "@/lib/getFonnteKey";
-import { fonnteValidateNumbers } from "@/lib/fonnte";
+import { notOnWhatsApp, sendWABatchRotated, normalizePhone } from "@/lib/whatsapp";
+import { getFonnteKeys } from "@/lib/getFonnteKey";
 import { loadBroadcastSettings } from "@/lib/broadcastSettings.server";
 import { renderBroadcastTemplate, type BroadcastRuntimeSettings, type DelayRange } from "@/lib/broadcastSettings";
 
@@ -651,29 +650,12 @@ export async function POST(req: NextRequest) {
       return true;
     });
 
-    // 3b. Validate numbers are actually registered on WhatsApp (best-effort)
-    // Skip if no device token available — don't block broadcast
-    let notOnWA: Set<string> = new Set();
-    try {
-      const deviceToken = await getFonnteKey();
-      if (deviceToken && validLeads.length > 0) {
-        // Fonnte normalizes targets to 62xxx and returns not_registered in the
-        // same form, so compare on normalized numbers — not raw lead.whatsapp.
-        const phones = validLeads.map((l) => normalizePhone(l.whatsapp));
-        const validation = await fonnteValidateNumbers(deviceToken, phones);
-        if (validation.status && validation.not_registered.length > 0) {
-          notOnWA = new Set(validation.not_registered.map((n) => normalizePhone(n)));
-          // Add unregistered numbers to invalid list for reporting
-          validLeads.forEach((l) => {
-            if (notOnWA.has(normalizePhone(l.whatsapp))) {
-              invalidLeads.push({ ...l, skipReason: "NOT_REGISTERED_ON_WHATSAPP" });
-            }
-          });
-        }
-      }
-    } catch {
-      // Validation failed — proceed without it, don't block broadcast
-    }
+    // 3b. Validate numbers are actually registered on WhatsApp (best-effort: gateway, then Fonnte;
+    // when neither answers nothing is filtered, so a broadcast is never blocked by the check).
+    const notOnWA = validLeads.length > 0 ? await notOnWhatsApp(validLeads.map((l) => l.whatsapp)) : new Set<string>();
+    validLeads.forEach((l) => {
+      if (notOnWA.has(normalizePhone(l.whatsapp))) invalidLeads.push({ ...l, skipReason: "NOT_REGISTERED_ON_WHATSAPP" });
+    });
 
     // Filter out numbers not on WhatsApp
     const waValidLeads = notOnWA.size > 0

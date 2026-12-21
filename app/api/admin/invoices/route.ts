@@ -4,7 +4,9 @@ import { requireApiPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { sendInvoiceCreatedEmail, validateEmailConfig } from "@/lib/email";
 import { createNotification } from "@/lib/notifications";
-import { sendWA } from "@/lib/whatsapp";
+import { sendWA, sendWADocument } from "@/lib/whatsapp";
+import { buildInvoicePdf, invoicePdfInclude } from "@/lib/invoicePdf";
+import { getConfig } from "@/lib/runtimeConfig";
 import { getSiteSettings, renderSettingTemplate, isWaNotifyEnabled } from "@/lib/siteSettings";
 
 export async function POST(req: Request) {
@@ -104,6 +106,16 @@ export async function POST(req: Request) {
       const sent = await sendWA(clientPhone, msg);
       if (!sent) {
         console.error(`[WA] Invoice ${invoice.invoiceNo}: gagal kirim ke ${clientPhone}`);
+      } else if ((await getConfig("wa_provider")) === "gateway") {
+        // The gateway can attach files (Fonnte path here is text-only): follow up with the PDF itself.
+        try {
+          const full = await prisma.invoice.findUnique({ where: { id: invoice.id }, include: invoicePdfInclude });
+          if (full) {
+            await sendWADocument(clientPhone, { bytes: await buildInvoicePdf(full), filename: `Invoice-${invoice.invoiceNo}.pdf` });
+          }
+        } catch (err) {
+          console.error(`[WA] Invoice ${invoice.invoiceNo}: PDF gagal dikirim`, err);
+        }
       }
     }
   });

@@ -7,7 +7,12 @@ vi.mock("@/lib/waInbound", () => ({
   findLeadsBySender: vi.fn(async () => []),
 }));
 
-vi.mock("@/lib/automation/outreach", () => ({ handleInboundReply: vi.fn(async () => ({})) }));
+vi.mock("@/lib/automation/outreach", () => ({
+  handleInboundReply: vi.fn(async () => ({})),
+  handleInboundMedia: vi.fn(async () => ({})),
+  handleManualSend: vi.fn(async () => ({})),
+}));
+vi.mock("@/lib/email", () => ({ sendAdminAlertEmail: vi.fn(async () => undefined) }));
 
 // `after` needs a request scope; run the callback inline for tests.
 vi.mock("next/server", async (orig) => ({
@@ -21,7 +26,9 @@ vi.mock("@/lib/whatsapp", () => ({
 
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/webhooks/wa-gateway/route";
-import { handleInboundText } from "@/lib/waInbound";
+import { findLeadsBySender, handleInboundText } from "@/lib/waInbound";
+import { handleInboundMedia, handleManualSend } from "@/lib/automation/outreach";
+import { sendAdminAlertEmail } from "@/lib/email";
 import { sendWA } from "@/lib/whatsapp";
 
 const SECRET = "test-secret-123";
@@ -105,5 +112,35 @@ describe("POST /api/webhooks/wa-gateway", () => {
   it("alerts the admin on logout", async () => {
     await POST(makeRequest({ event: "session.logout", payload: {} }));
     expect(sendWA).toHaveBeenCalledWith("6280000000000", expect.stringContaining("logout"));
+  });
+
+  it("emails and messages the admin on a sustained disconnect and on recovery", async () => {
+    vi.stubEnv("ADMIN_EMAIL", "owner@example.com");
+    await POST(makeRequest({ event: "session.disconnected", payload: { since: Date.now() } }));
+    expect(sendAdminAlertEmail).toHaveBeenCalledWith("owner@example.com", expect.stringContaining("terputus"), expect.any(String));
+    expect(sendWA).toHaveBeenCalledWith("6280000000000", expect.stringContaining("terputus"));
+    await POST(makeRequest({ event: "session.restored", payload: {} }));
+    expect(sendAdminAlertEmail).toHaveBeenLastCalledWith("owner@example.com", expect.stringContaining("tersambung lagi"), expect.any(String));
+  });
+
+  it("hands media from a lead in conversation to the owner, without opt-in processing", async () => {
+    vi.mocked(findLeadsBySender).mockResolvedValueOnce([{ id: "lead1", outreachStage: "CONVERSING" }] as never);
+    const res = await POST(makeRequest({ event: "message.received", payload: { ...textMessage, type: "audio", body: "" } }));
+    expect(await res.json()).toMatchObject({ handled: "media" });
+    expect(handleInboundMedia).toHaveBeenCalledWith("lead1", "audio", "");
+    expect(handleInboundText).not.toHaveBeenCalled();
+  });
+
+  it("logs messages typed on the gateway phone against outreach leads", async () => {
+    vi.mocked(findLeadsBySender).mockResolvedValueOnce([
+      { id: "lead1", outreachStage: "CONVERSING" },
+      { id: "lead2", outreachStage: null },
+    ] as never);
+    const payload = { to: "6281234567890@c.us", body: "Siap kak, saya telepon ya", fromMe: true, type: "chat" };
+    await POST(makeRequest({ event: "message.sent", payload }));
+    expect(findLeadsBySender).toHaveBeenCalledWith("6281234567890@c.us");
+    expect(handleManualSend).toHaveBeenCalledTimes(1);
+    expect(handleManualSend).toHaveBeenCalledWith("lead1", "Siap kak, saya telepon ya");
+    expect(handleInboundText).not.toHaveBeenCalled();
   });
 });

@@ -560,3 +560,66 @@ export function McpPanel({ form, set }: { form: Form; set: (k: string) => (e: Ch
     </div>
   );
 }
+
+export function AdminWhatsAppPanel({ form, set, hasChanges }: { form: Form; set: (k: string) => (e: ChangeEvent<HTMLInputElement>) => void; hasChanges: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  const test = async () => {
+    setBusy(true);
+    setResult(null);
+    const res = await fetch("/api/admin/automation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "test_wa" }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string; error?: string };
+    setResult({ ok: Boolean(data.ok), message: data.message ?? data.error ?? "Gagal" });
+    setBusy(false);
+  };
+
+  return (
+    <div className="space-y-5">
+      <Field
+        label="Nomor WhatsApp admin"
+        hint={
+          <>
+            Nomor pribadi Anda yang menerima laporan: <b>✅ Lead siap dikerjakan</b>, <b>⚠️ Perlu ditangani manual</b>, peringatan gateway,
+            dan notifikasi sistem lain (pembayaran, tiket, form kontak). Harus beda dari nomor yang tertaut di gateway. Kosong = env
+            ADMIN_WHATSAPP_NUMBER.
+          </>
+        }
+      >
+        <Input
+          inputMode="tel"
+          autoComplete="off"
+          value={form.wa_notify_admin_phone ?? ""}
+          onChange={set("wa_notify_admin_phone")}
+          placeholder="628123456789"
+          className={`${inputCls} font-mono`}
+        />
+      </Field>
+      <Field
+        label="Email peringatan"
+        hint="Saat WhatsApp gateway putus, laporan lewat WA bisa ikut gagal, jadi peringatannya juga dikirim ke email ini. Kosong = env ADMIN_EMAIL, lalu EMAIL_FROM."
+      >
+        <Input
+          type="email"
+          autoComplete="off"
+          value={form.automation_alert_email ?? ""}
+          onChange={set("automation_alert_email")}
+          placeholder="nama@domain.com"
+          className={inputCls}
+        />
+      </Field>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" variant="outline" disabled={busy || hasChanges} onClick={() => void test()} className="rounded-xl border-slate-200 text-xs">
+          {busy && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+          Kirim pesan tes ke nomor admin
+        </Button>
+        {hasChanges && <span className="text-xs text-slate-500">Simpan perubahan dulu sebelum tes.</span>}
+      </div>
+      {result && <Note tone={result.ok ? "ok" : "error"}>{result.message}</Note>}
+    </div>
+  );
+}

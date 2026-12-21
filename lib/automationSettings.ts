@@ -14,6 +14,7 @@ export const AUTOMATION_SETTING_DEFAULTS: Record<string, string> = {
   mcp_api_key: "",
   cron_secret: "",
   automation_knowledge: "",
+  automation_alert_email: "",
   wa_provider: "",
   wa_gateway_url: "",
   wa_gateway_api_key: "",
@@ -31,5 +32,6 @@ export function normalizeAutomationSettingValue(key: string, value: unknown): st
   }
   if (key === "automation_knowledge") return raw.slice(0, 6000);
   if (key === "wa_gateway_url") return raw.replace(/\/+$/, "");
+  if (key === "automation_alert_email") return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) ? raw.toLowerCase() : "";
   return raw;
 }

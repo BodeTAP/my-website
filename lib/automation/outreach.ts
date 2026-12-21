@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { normalizePhone, sendWA } from "@/lib/whatsapp";
+import { gatewayOnline, normalizePhone, notOnWhatsApp, sendWA } from "@/lib/whatsapp";
 import { getAdminPhone, getSiteSettings } from "@/lib/siteSettings";
 import { executeLeadFinderSearch } from "@/lib/tools/leadFinderCore";
 import { getConfig } from "@/lib/runtimeConfig";
@@ -31,8 +31,6 @@ async function notifyOwner(text: string) {
   await sendWA(phone, text);
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 // ── Scout ──────────────────────────────────────────────────────────────────────
 
 /** Targets "klinik|Karawang" separated by newline or ";" — one target per run, rotating by day. */
@@ -61,10 +59,13 @@ export async function runScout() {
     (await prisma.lead.findMany({ where: { whatsapp: { in: phones } }, select: { whatsapp: true } })).map((l) => l.whatsapp),
   );
 
+  // Numbers without WhatsApp would only burn the daily cap; drop them before they are queued.
+  const notOnWA = await notOnWhatsApp(phones.filter((p) => !existing.has(p)));
+
   let created = 0;
   for (const p of candidates) {
     const whatsapp = normalizePhone(p.phone);
-    if (existing.has(whatsapp) || created >= MAX_NEW_LEADS_PER_RUN) continue;
+    if (existing.has(whatsapp) || notOnWA.has(whatsapp) || created >= MAX_NEW_LEADS_PER_RUN) continue;
     existing.add(whatsapp);
     const facts: Facts = { category: p.category, address: p.address, rating: p.rating, ratingCount: p.ratingCount };
     await prisma.lead.create({
@@ -80,7 +81,7 @@ export async function runScout() {
     });
     created++;
   }
-  return { target, found: result.places.length, qualified: candidates.length, created };
+  return { target, found: result.places.length, qualified: candidates.length, notOnWhatsApp: notOnWA.size, created };
 }
 
 // ── Opener ─────────────────────────────────────────────────────────────────────
@@ -135,6 +136,9 @@ export async function runSendOne() {
   const gapMs = (6 + Math.random() * 8) * 60_000;
   if (last && Date.now() - last.createdAt.getTime() < gapMs) return { skipped: "gap_not_elapsed" };
 
+  // Replies only reach the AI through the gateway, so never send an opener from anywhere else.
+  if (!(await gatewayOnline())) return { skipped: "gateway_offline" };
+
   const lead = await prisma.lead.findFirst({
     where: { outreachStage: "QUEUED", doNotContact: false, waOptInStatus: { not: "OPTED_OUT" } },
     orderBy: { createdAt: "asc" },
@@ -157,7 +161,7 @@ export async function runSendOne() {
       await prisma.lead.update({ where: { id: lead.id }, data: { outreachStage: "STOPPED", outreachNote: "Draf gagal lolos linter" } });
       return { skipped: "draft_rejected", leadId: lead.id };
     }
-    if (!(await sendWA(lead.whatsapp, message))) {
+    if (!(await sendWA(lead.whatsapp, message, undefined, { gatewayOnly: true }))) {
       await release();
       return { skipped: "send_failed", leadId: lead.id };
     }
@@ -272,8 +276,13 @@ export async function handleInboundReply(leadId: string, text: string) {
   const problem = lintReply(out.reply, knowledge);
   if (problem) return escalate(`balasan AI ditolak linter (${problem})`);
 
-  await sleep(6_000 + Math.random() * 9_000); // typing-like delay, not an instant bot reply
-  if (!(await sendWA(lead.whatsapp, out.reply))) return escalate("gagal mengirim balasan");
+  // Blue ticks, then "typing…" for a human-like pause, then the reply.
+  const sent = await sendWA(lead.whatsapp, out.reply, undefined, {
+    gatewayOnly: true,
+    markRead: true,
+    typingMs: 6_000 + Math.random() * 9_000,
+  });
+  if (!sent) return escalate("gagal mengirim balasan");
 
   const ready = out.intent === "ready_to_proceed";
   const handoff = ready || out.intent === "needs_team";
@@ -299,4 +308,52 @@ export async function handleInboundReply(leadId: string, text: string) {
     );
   }
   return { replied: true, intent: out.intent, ready };
+}
+
+const MEDIA_LABEL: Record<string, string> = {
+  audio: "voice note",
+  image: "foto",
+  video: "video",
+  document: "dokumen",
+  sticker: "stiker",
+  location: "lokasi",
+  contact: "kontak",
+};
+
+/** The AI only reads text: a lead in conversation who sends media is handed to the owner. */
+export async function handleInboundMedia(leadId: string, kind: string, caption: string) {
+  const lead = await prisma.lead.findUnique({ where: { id: leadId } });
+  if (!lead || (lead.outreachStage !== "OPENER_SENT" && lead.outreachStage !== "CONVERSING")) {
+    return { skipped: "not_in_conversation" };
+  }
+  const label = MEDIA_LABEL[kind] ?? "media";
+  const body = `[${label}]${caption ? ` ${caption}` : ""}`.slice(0, 2000);
+  const why = `mengirim ${label}, AI hanya bisa membaca teks`;
+  await prisma.$transaction([
+    prisma.leadMessage.create({ data: { leadId, direction: "IN", kind: "INBOUND", body } }),
+    prisma.lead.update({ where: { id: leadId }, data: { outreachStage: "READY", outreachNote: why } }),
+  ]);
+  await notifyOwner(`⚠️ *Perlu ditangani manual*\n${lead.businessName} (${lead.whatsapp})\nAlasan: ${why}\nPesan: "${body.slice(0, 200)}"`);
+  return { escalated: why };
+}
+
+/**
+ * The owner typed a message to a lead on the gateway phone: keep it in the history and,
+ * if the AI was still talking to this lead, stop it so the two never answer over each other.
+ */
+export async function handleManualSend(leadId: string, text: string) {
+  const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { outreachStage: true } });
+  if (!lead?.outreachStage) return { skipped: "not_outreach_lead" };
+  const takeover = lead.outreachStage === "OPENER_SENT" || lead.outreachStage === "CONVERSING";
+  await prisma.$transaction([
+    prisma.leadMessage.create({ data: { leadId, direction: "OUT", kind: "MANUAL", body: text.slice(0, 2000) } }),
+    prisma.lead.update({
+      where: { id: leadId },
+      data: {
+        lastContactedAt: new Date(),
+        ...(takeover ? { outreachStage: "READY" as const, outreachNote: "Diambil alih manual dari HP" } : {}),
+      },
+    }),
+  ]);
+  return { logged: true, takeover };
 }

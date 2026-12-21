@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AI_DEFAULTS, AI_FEATURE_ORDER, AI_FEATURE_SPECS, AI_MODEL_OPTIONS } from "@/lib/aiConfig";
 import DevicesClient from "./devices/DevicesClient";
-import { AutomationAiPanel, AutomationControl, AutomationCronPanel, LeadTargetPanel, McpPanel, WaGatewayPanel } from "./AutomationPanels";
+import { AdminWhatsAppPanel, AutomationAiPanel, AutomationControl, AutomationCronPanel, LeadTargetPanel, McpPanel, WaGatewayPanel } from "./AutomationPanels";
 
 type SettingsTab = "umum" | "seo" | "komunikasi" | "payment" | "ai" | "broadcast" | "automation";
 
@@ -26,7 +26,7 @@ const SECTIONS_BY_TAB: Record<SettingsTab, string[]> = {
   payment: ["paymentBehavior"],
   ai: ["aiModel", "aiFeatures", "aiFeatureConfig", "aiBehavior", "aiAutoPublish", "aiPortal"],
   broadcast: ["waDevices", "broadcastIdentity", "broadcastTemplates", "broadcastConsent", "broadcastGuardrail", "broadcastDelay"],
-  automation: ["autoControl", "autoGateway", "autoTargets", "autoAi", "autoCron", "autoMcp"],
+  automation: ["autoControl", "autoGateway", "autoAdminWa", "autoTargets", "autoAi", "autoCron", "autoMcp"],
 };
 
 const SETTINGS_TABS: { id: SettingsTab; label: string; tone: string }[] = [
@@ -65,6 +65,7 @@ const SECTION_META: Record<string, SectionMeta> = {
   autoGateway: { id: "autoGateway", tab: "automation", title: "WA Gateway", keywords: "gateway wa whatsapp vps url api key webhook secret pairing qr fonnte" },
   autoTargets: { id: "autoTargets", tab: "automation", title: "Target Lead & Batas Harian", keywords: "lead finder target kota kata kunci batas harian google places api key" },
   autoAi: { id: "autoAi", tab: "automation", title: "AI Gemini", keywords: "gemini api key model ai balasan otomatis" },
+  autoAdminWa: { id: "autoAdminWa", tab: "automation", title: "WhatsApp Admin", keywords: "admin nomor whatsapp pribadi laporan notifikasi email peringatan alert owner" },
   autoCron: { id: "autoCron", tab: "automation", title: "Penjadwalan (Cron VPS)", keywords: "cron jadwal crontab vps curl secret" },
   autoMcp: { id: "autoMcp", tab: "automation", title: "Integrasi Claude (MCP)", keywords: "mcp claude konektor api key lead finder" },
 };
@@ -413,6 +414,12 @@ export default function SettingsClient({
       <>
         <SummaryPill>{form.wa_provider === "gateway" ? "Gateway" : "Fonnte"}</SummaryPill>
         <SummaryPill>{form.wa_gateway_url || "URL dari env"}</SummaryPill>
+      </>
+    ),
+    autoAdminWa: (
+      <>
+        <SummaryPill>{form.wa_notify_admin_phone || "Nomor dari env"}</SummaryPill>
+        <SummaryPill>{form.automation_alert_email || "Email dari env"}</SummaryPill>
       </>
     ),
     autoTargets: (
@@ -827,7 +834,7 @@ export default function SettingsClient({
                 className="bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 font-mono rounded-xl focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 text-sm"
               />
               <p className="text-[11px] text-slate-500">
-                Format internasional tanpa + (contoh: 628123456789). Jika kosong, sistem pakai env var ADMIN_WHATSAPP_NUMBER.
+                Format internasional tanpa + (contoh: 628123456789). Jika kosong, sistem pakai env var ADMIN_WHATSAPP_NUMBER. Kolom yang sama ada di Automation &amp; Gateway → WhatsApp Admin.
               </p>
             </div>
 
@@ -1628,6 +1635,9 @@ export default function SettingsClient({
           </CollapsibleSection>
           <CollapsibleSection id="autoGateway" title="WA Gateway" description="Empat langkah berurutan: hubungkan, tautkan nomor, terima balasan, lalu pakai untuk mengirim." summary={sectionSummary.autoGateway} hidden={!sectionVisible("autoGateway")} open={openSections.autoGateway} onToggle={toggleSection}>
             <WaGatewayPanel form={form} set={set} setForm={setForm} hasChanges={hasChanges} applySaved={applySaved} />
+          </CollapsibleSection>
+          <CollapsibleSection id="autoAdminWa" title="WhatsApp Admin" description="Ke mana laporan lead dan peringatan gateway dikirim." summary={sectionSummary.autoAdminWa} hidden={!sectionVisible("autoAdminWa")} open={openSections.autoAdminWa} onToggle={toggleSection}>
+            <AdminWhatsAppPanel form={form} set={set} hasChanges={hasChanges} />
           </CollapsibleSection>
           <CollapsibleSection id="autoTargets" title="Target Lead & Batas Harian" description="Apa yang dicari Lead Finder otomatis dan seberapa banyak pesan dikirim per hari." summary={sectionSummary.autoTargets} hidden={!sectionVisible("autoTargets")} open={openSections.autoTargets} onToggle={toggleSection}>
             <LeadTargetPanel form={form} set={set} setText={setText} />

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sendWA } from "@/lib/whatsapp";
-import { getSiteSettings, renderSettingTemplate } from "@/lib/siteSettings";
+import { getAdminPhone, getSiteSettings, renderSettingTemplate } from "@/lib/siteSettings";
 
 export async function GET(req: NextRequest) {
   const authHeader = req.headers.get("authorization");
@@ -25,13 +25,13 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ message: "No overdue subscriptions" });
   }
 
-  const adminPhone = process.env.ADMIN_WHATSAPP_NUMBER;
+  const settings = await getSiteSettings();
+  const adminPhone = getAdminPhone(settings);
   if (!adminPhone) return NextResponse.json({ error: "Admin phone not set" }, { status: 500 });
 
   const list = overdue
     .map((s) => `- ${s.client.businessName} (${s.package.name}) - next: ${s.nextBillingDate.toLocaleDateString("id-ID")}`)
     .join("\n");
-  const settings = await getSiteSettings();
   const message = settings.template_admin_notification
     ? renderSettingTemplate(settings.template_admin_notification, {
         brandName: settings.brand_name,

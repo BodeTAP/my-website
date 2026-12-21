@@ -112,11 +112,18 @@ export async function POST(req: Request) {
     switch (parsed.data.action) {
       case "test_wa": {
         const phone = getAdminPhone(await getSiteSettings());
-        if (!phone) return NextResponse.json({ ok: false, message: "Nomor WA admin belum diisi (Template Komunikasi → Notifikasi WhatsApp)." });
+        if (!phone) return NextResponse.json({ ok: false, message: "Nomor WhatsApp admin belum diisi (bagian WhatsApp Admin di tab ini)." });
         const text = "✅ Tes dari MFWEB: koneksi WhatsApp berfungsi.";
         // With the gateway selected, test it alone: sendWA would silently fall back to Fonnte and hide the problem.
         if ((await getConfig("wa_provider")) === "gateway") {
           try {
+            const { data: gw } = await gateway("/status");
+            if (typeof gw.number === "string" && gw.number === normalizePhone(phone)) {
+              return NextResponse.json({
+                ok: false,
+                message: "Nomor admin sama dengan nomor gateway. Laporan akan terkirim ke diri sendiri tanpa notifikasi. Isi dengan nomor WhatsApp pribadi lain.",
+              });
+            }
             const { status, data } = await gateway("/api/sendText", {
               method: "POST",
               body: { to: `${normalizePhone(phone)}@c.us`, content: text },

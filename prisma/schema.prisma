@@ -264,7 +264,7 @@ enum OutreachStage {
   STOPPED
 }
 
-/// Conversation log of the outreach automation. direction: "OUT" | "IN"; kind: "OPENER" | "REPLY" | "INBOUND".
+/// Conversation log of the outreach automation. direction: "OUT" | "IN"; kind: "OPENER" | "REPLY" | "MANUAL" (typed on the gateway phone) | "INBOUND".
 model LeadMessage {
   id        String   @id @default(cuid())
   leadId    String

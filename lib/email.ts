@@ -301,3 +301,16 @@ export async function sendHostingExpiryEmail(
     html,
   });
 }
+
+// ── Admin alerts ───────────────────────────────────────────────────────────────
+
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Plain operational alert to the owner (used when WhatsApp itself is the thing that broke). */
+export async function sendAdminAlertEmail(to: string, subject: string, text: string) {
+  const html = base(
+    escapeHtml(subject),
+    `<p style="color:#334155;font-size:14px;line-height:1.6;white-space:pre-line;margin:0">${escapeHtml(text)}</p>`,
+  );
+  await getResend().emails.send({ from: FROM, to, subject: `[MFWEB] ${subject}`, html });
+}

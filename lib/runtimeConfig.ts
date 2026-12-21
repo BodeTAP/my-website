@@ -15,6 +15,7 @@ const ENV_FALLBACK = {
   mcp_api_key: "MCP_API_KEY",
   cron_secret: "CRON_SECRET",
   automation_knowledge: "AUTOMATION_KNOWLEDGE",
+  automation_alert_email: "ADMIN_EMAIL",
 } as const;
 
 export type ConfigKey = keyof typeof ENV_FALLBACK;
