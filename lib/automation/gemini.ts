@@ -1,5 +1,5 @@
 import "server-only";
-import type { ZodType } from "zod";
+import { z, type ZodType } from "zod";
 import { getConfig } from "@/lib/runtimeConfig";
 
 // Free-tier model; override with AUTOMATION_GEMINI_MODEL if Google renames/retires it.
@@ -11,16 +11,24 @@ export async function geminiJson<T>(system: string, user: string, schema: ZodTyp
   if (!key) throw new Error("Gemini API key belum diisi (Admin → Pengaturan → Automation)");
   const model = (await getConfig("automation_gemini_model")) || DEFAULT_MODEL;
 
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: "user", parts: [{ text: user }] }],
-      generationConfig: { responseMimeType: "application/json", temperature: 0.7 },
-    }),
-    signal: AbortSignal.timeout(25_000),
+  const body = JSON.stringify({
+    systemInstruction: { parts: [{ text: system }] },
+    contents: [{ role: "user", parts: [{ text: user }] }],
+    // The JSON schema makes Gemini respect enums/nullability instead of inventing values that fail validation.
+    generationConfig: { responseMimeType: "application/json", responseJsonSchema: z.toJSONSchema(schema), temperature: 0.7 },
   });
+  let res: Response;
+  // Free tier often returns 429/503 under load; retry with backoff before giving up.
+  for (let attempt = 0; ; attempt++) {
+    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body,
+      signal: AbortSignal.timeout(25_000),
+    });
+    if ((res.status !== 429 && res.status !== 503) || attempt >= 3) break;
+    await new Promise((r) => setTimeout(r, 3_000 * 2 ** attempt));
+  }
   if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 200)}`);
 
   const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };

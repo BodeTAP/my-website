@@ -50,6 +50,13 @@ export function lintOpener(text: string, address: string): string | null {
   return null;
 }
 
+/** Greeting sentence, body, then the closing question, each as its own WhatsApp paragraph. */
+export function formatOpener(text: string): string {
+  const sentences = text.trim().split(/(?<=[.!?])\s+(?=[A-Z])/);
+  if (sentences.length < 3) return sentences.join("\n\n");
+  return [sentences[0], sentences.slice(1, -1).join(" "), sentences[sentences.length - 1]].join("\n\n");
+}
+
 const normalizeMoney = (s: string) => s.toLowerCase().replace(/[\s.]/g, "").replace(/juta/g, "jt").replace(/ribu/g, "rb");
 
 /**

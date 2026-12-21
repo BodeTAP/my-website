@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isSendWindow, lintOpener, lintReply, startOfWibDay } from "@/lib/automation/guards";
+import { formatOpener, isSendWindow, lintOpener, lintReply, startOfWibDay } from "@/lib/automation/guards";
 
 describe("lintOpener", () => {
   const ok = "Halo, dari MFWEB. Klinik Anda punya rating 4,8 dari 120 ulasan tapi belum ada website di Google Maps. Apakah sudah terpikir punya website sendiri?";
@@ -52,5 +52,15 @@ describe("send window (WIB)", () => {
   });
   it("start of WIB day is 17:00Z the day before", () => {
     expect(startOfWibDay(new Date("2026-12-21T03:00:00Z")).toISOString()).toBe("2026-12-20T17:00:00.000Z");
+  });
+});
+
+describe("formatOpener", () => {
+  it("splits greeting, observation and question into paragraphs", () => {
+    const out = formatOpener("Halo Bapak/Ibu, saya dari MFWEB. Rating 4,6 dari 304 ulasan. Belum ada website. Sudah terpikir punya?");
+    expect(out).toBe("Halo Bapak/Ibu, saya dari MFWEB.\n\nRating 4,6 dari 304 ulasan. Belum ada website.\n\nSudah terpikir punya?");
+  });
+  it("leaves decimals and short messages intact", () => {
+    expect(formatOpener("Rating 4.6 bagus. Mau?")).toBe("Rating 4.6 bagus.\n\nMau?");
   });
 });
