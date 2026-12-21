@@ -124,7 +124,7 @@ export default async function AdminDashboard({
         </div>
       </FadeUp>
 
-      <StaggerChildren stagger={0.05}>
+      <StaggerChildren stagger={0.05} className="space-y-4">
         {/* Row 1 — Operations */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[
