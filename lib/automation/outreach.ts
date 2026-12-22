@@ -6,7 +6,7 @@ import { getAdminPhone, getSiteSettings } from "@/lib/siteSettings";
 import { executeLeadFinderSearch } from "@/lib/tools/leadFinderCore";
 import { getConfig } from "@/lib/runtimeConfig";
 import { geminiJson } from "./gemini";
-import { PACKAGES, PRICE_TEXT, formatOpener, isSendWindow, lintOpener, lintReply, startOfWibDay, type PackageKey } from "./guards";
+import { PACKAGES, PRICE_TEXT, fixGreeting, formatOpener, wibGreeting, isSendWindow, lintOpener, lintReply, startOfWibDay, type PackageKey } from "./guards";
 
 /**
  * Autonomous outreach: scout → opener → AI replies → notify the owner when a lead is READY.
@@ -138,6 +138,7 @@ async function draftOpener(lead: { businessName: string }, facts: Facts): Promis
     select: { body: true },
   });
   const user =
+    `Salam pembuka yang sesuai jam sekarang: "${wibGreeting()}" (atau "Halo")\n` +
     `Nama bisnis: ${lead.businessName}\nKategori: ${facts.category}\nAlamat: ${facts.address}\n` +
     `Rating Google: ${facts.rating ?? "-"} dari ${facts.ratingCount ?? 0} ulasan\n` +
     `Website: ${facts.webLabel ? `belum ada, di Google Maps hanya tercantum ${facts.webLabel}` : "belum ada"}\n\n` +
@@ -145,7 +146,7 @@ async function draftOpener(lead: { businessName: string }, facts: Facts): Promis
   for (let attempt = 0; attempt < 2; attempt++) {
     const { message } = await geminiJson(OPENER_SYSTEM, user, z.object({ message: z.string() }));
     const problem = lintOpener(message, facts.address);
-    if (!problem) return formatOpener(message);
+    if (!problem) return formatOpener(fixGreeting(message));
     console.warn(`[Outreach] Draf ditolak linter (${problem}) untuk ${lead.businessName}`);
   }
   return null;

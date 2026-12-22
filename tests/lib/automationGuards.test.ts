@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatOpener, isSendWindow, lintOpener, lintReply, startOfWibDay } from "@/lib/automation/guards";
+import { fixGreeting, formatOpener, isSendWindow, lintOpener, wibGreeting, lintReply, startOfWibDay } from "@/lib/automation/guards";
 
 describe("lintOpener", () => {
   const ok = "Halo, dari MFWEB. Klinik Anda punya rating 4,8 dari 120 ulasan tapi belum ada website di Google Maps. Apakah sudah terpikir punya website sendiri?";
@@ -62,5 +62,19 @@ describe("formatOpener", () => {
   });
   it("leaves decimals and short messages intact", () => {
     expect(formatOpener("Rating 4.6 bagus. Mau?")).toBe("Rating 4.6 bagus.\n\nMau?");
+  });
+});
+
+describe("WIB greeting", () => {
+  const at = (utcHour: number) => new Date(Date.UTC(2026, 11, 22, utcHour, 30)); // WIB = UTC+7
+  it("matches the WIB clock", () => {
+    expect(wibGreeting(at(3))).toBe("Selamat pagi"); // 10:30 WIB
+    expect(wibGreeting(at(6))).toBe("Selamat siang"); // 13:30 WIB
+    expect(wibGreeting(at(9))).toBe("Selamat sore"); // 16:30 WIB
+    expect(wibGreeting(at(12))).toBe("Selamat malam"); // 19:30 WIB
+  });
+  it("fixes a wrong greeting and leaves other openers alone", () => {
+    expect(fixGreeting("Selamat sore Bapak/Ibu, saya dari MFWEB.", at(3))).toBe("Selamat pagi Bapak/Ibu, saya dari MFWEB.");
+    expect(fixGreeting("Halo Bapak/Ibu.", at(3))).toBe("Halo Bapak/Ibu.");
   });
 });

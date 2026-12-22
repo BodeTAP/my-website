@@ -23,6 +23,20 @@ export function wibParts(now = new Date()) {
   return { hour: d.getUTCHours(), day: d.getUTCDay() };
 }
 
+/** Indonesian time-of-day greeting for the current WIB hour. */
+export function wibGreeting(now = new Date()): string {
+  const { hour } = wibParts(now);
+  if (hour < 11) return "Selamat pagi";
+  if (hour < 15) return "Selamat siang";
+  if (hour < 18) return "Selamat sore";
+  return "Selamat malam";
+}
+
+/** The model sometimes picks the wrong "Selamat …"; force the one that matches the clock. */
+export function fixGreeting(text: string, now = new Date()): string {
+  return text.replace(/\bselamat (pagi|siang|sore|malam)\b/i, wibGreeting(now));
+}
+
 export function startOfWibDay(now = new Date()): Date {
   const d = new Date(now.getTime() + WIB_OFFSET_MS);
   d.setUTCHours(0, 0, 0, 0);

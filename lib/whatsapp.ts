@@ -43,13 +43,13 @@ type SendOptions = {
 
 async function sendViaGateway(phone: string, message: string, opts: SendOptions = {}): Promise<boolean> {
   const extra = {
-    ...(opts.typingMs ? { typingMs: opts.typingMs } : {}),
+    ...(opts.typingMs ? { typingMs: Math.round(opts.typingMs) } : {}),
     ...(opts.markRead ? { markRead: true } : {}),
   };
   const result = await gatewayPost(
     "/api/sendText",
     { to: `${phone}@c.us`, content: message, ...extra },
-    20_000 + (opts.typingMs ?? 0),
+    20_000 + Math.round(opts.typingMs ?? 0),
   );
   if (!result || result.status !== 200 || !result.data?.success) {
     if (result) console.error("[WA Gateway] error:", result.status, JSON.stringify(result.data));
