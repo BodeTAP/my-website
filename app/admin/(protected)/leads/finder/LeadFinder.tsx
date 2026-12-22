@@ -243,7 +243,7 @@ type SavedStatus = "idle" | "saving" | "saved" | "error";
 type FilterType  = "ALL" | "NO_WEBSITE" | "HAS_WEBSITE";
 type StatusFilter = "ALL" | "OPERATIONAL" | "CLOSED_PERMANENTLY";
 type SearchMode = "standard" | "deep";
-type SortBy = "NO_WEBSITE" | "RATING" | "REVIEWS" | "NAME" | "PHONE";
+type SortBy = "POTENTIAL" | "NO_WEBSITE" | "RATING" | "REVIEWS" | "NAME" | "PHONE";
 
 type SearchHistory = {
   query:     string;
@@ -251,6 +251,25 @@ type SearchHistory = {
   total:     number;
   timestamp: number;
 };
+
+const TIER_STYLE: Record<PlaceLead["potential"]["tier"], { label: string; cls: string }> = {
+  high:     { label: "Potensi tinggi", cls: "text-emerald-700 bg-emerald-50 border-emerald-200" },
+  medium:   { label: "Potensi sedang", cls: "text-amber-700 bg-amber-50 border-amber-200" },
+  low:      { label: "Potensi rendah", cls: "text-slate-600 bg-slate-100 border-slate-200" },
+  excluded: { label: "Bukan target",   cls: "text-slate-500 bg-slate-50 border-slate-200 line-through" },
+};
+
+function PotentialBadge({ potential }: { potential: PlaceLead["potential"] }) {
+  const style = TIER_STYLE[potential.tier];
+  return (
+    <span
+      title={potential.reasons.join(" · ")}
+      className={`flex items-center gap-1 text-[10px] border px-2 py-0.5 rounded-full font-mono font-medium cursor-help ${style.cls}`}
+    >
+      {style.label}{potential.tier !== "excluded" && ` · ${potential.score}`}
+    </span>
+  );
+}
 
 function StarRating({ rating, count }: { rating: number | null; count: number | null }) {
   if (!rating) return null;
@@ -527,7 +546,7 @@ export default function LeadFinder() {
   const [hasPhoneOnly, setHasPhoneOnly] = useState(true);
   const [hideSaved, setHideSaved]   = useState(true);
   const [resultSearch, setResultSearch] = useState("");
-  const [sortBy, setSortBy]         = useState<SortBy>("NO_WEBSITE");
+  const [sortBy, setSortBy]         = useState<SortBy>("POTENTIAL");
   const [savedIds, setSavedIds]     = useState<Set<string>>(new Set());
   const [saveStatus, setSaveStatus] = useState<SavedStatus>("idle");
   const [saveMsg, setSaveMsg]       = useState("");
@@ -580,8 +599,9 @@ export default function LeadFinder() {
     const isSaved = p.alreadySaved || savedIds.has(p.placeId);
     const search = resultSearch.trim().toLowerCase();
     if (hideSaved && isSaved) return false;
-    if (filter === "NO_WEBSITE"  && p.hasWebsite)  return false;
-    if (filter === "HAS_WEBSITE" && !p.hasWebsite) return false;
+    // Instagram/Facebook/link-in-bio only counts as "no website": that is exactly who needs one.
+    if (filter === "NO_WEBSITE"  && p.webPresence === "website") return false;
+    if (filter === "HAS_WEBSITE" && p.webPresence !== "website") return false;
     if (hasPhoneOnly && !hasPhone) return false;
     if (statusFilter === "OPERATIONAL"       && p.businessStatus === "CLOSED_PERMANENTLY") return false;
     if (statusFilter === "CLOSED_PERMANENTLY" && p.businessStatus !== "CLOSED_PERMANENTLY") return false;
@@ -593,6 +613,7 @@ export default function LeadFinder() {
     }
     return true;
   }).sort((a, b) => {
+    if (sortBy === "POTENTIAL") return b.potential.score - a.potential.score || (b.ratingCount ?? 0) - (a.ratingCount ?? 0);
     if (sortBy === "NO_WEBSITE") {
       if (a.hasWebsite !== b.hasWebsite) return a.hasWebsite ? 1 : -1;
       if (Boolean(a.phoneNorm || a.phone) !== Boolean(b.phoneNorm || b.phone)) return a.phoneNorm || a.phone ? -1 : 1;
@@ -687,7 +708,7 @@ export default function LeadFinder() {
     URL.revokeObjectURL(url);
   };
 
-  const noWebsiteCount    = places.filter((p) => !p.hasWebsite && !p.alreadySaved && !savedIds.has(p.placeId)).length;
+  const noWebsiteCount    = places.filter((p) => p.webPresence !== "website" && !p.alreadySaved && !savedIds.has(p.placeId)).length;
   const noPhoneCount      = places.filter((p) => !(p.phoneNorm || p.phone)).length;
   const alreadySavedCount = places.filter((p) => p.alreadySaved || savedIds.has(p.placeId)).length;
   const closedCount       = places.filter((p) => p.businessStatus === "CLOSED_PERMANENTLY").length;
@@ -891,6 +912,7 @@ export default function LeadFinder() {
               onChange={(event) => setSortBy(event.target.value as SortBy)}
               className="h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 outline-none focus:bg-white focus:ring-1 focus:ring-slate-900 font-mono transition-all"
             >
+              <option value="POTENTIAL">Potensi tertinggi</option>
               <option value="NO_WEBSITE">Tanpa website dulu</option>
               <option value="REVIEWS">Review terbanyak</option>
               <option value="RATING">Rating tertinggi</option>
@@ -1042,7 +1064,12 @@ export default function LeadFinder() {
                               </span>
                             )}
                             <BusinessStatusBadge status={p.businessStatus} />
-                            {p.hasWebsite
+                            <PotentialBadge potential={p.potential} />
+                            {p.webPresence === "social"
+                              ? <span className="flex items-center gap-1 text-[10px] text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full font-mono font-medium">
+                                  <GlobeOff className="w-2.5 h-2.5" /> Hanya {p.potential.webLabel}
+                                </span>
+                              : p.hasWebsite
                               ? <span className="flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full font-mono font-medium">
                                   <Globe className="w-2.5 h-2.5" /> Punya
                                 </span>

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { normalizePhone } from "@/lib/whatsapp";
 import { rateLimit } from "@/lib/rateLimit";
 import { getConfig } from "@/lib/runtimeConfig";
+import { brandKey, classifyWebsite, scoreLead, type Potential, type WebPresence } from "@/lib/tools/leadScore";
 
 export type PlaceLead = {
   placeId:        string;
@@ -21,6 +22,9 @@ export type PlaceLead = {
   ratingCount:    number | null;
   businessStatus: "OPERATIONAL" | "CLOSED_TEMPORARILY" | "CLOSED_PERMANENTLY" | null;
   isOpen:         boolean | null;
+  /** "social" = the listed website is only Instagram/Facebook/link-in-bio, i.e. no real site. */
+  webPresence:    WebPresence;
+  potential:      Potential;
 };
 
 type SearchMode = "standard" | "deep";
@@ -312,6 +316,11 @@ export async function POST(req: NextRequest) {
     }
 
     const allRaw = Array.from(rawByKey.values());
+    const brandCounts = new Map<string, number>();
+    for (const p of allRaw) {
+      const key = brandKey((p.displayName as { text?: string })?.text ?? "");
+      if (key) brandCounts.set(key, (brandCounts.get(key) ?? 0) + 1);
+    }
 
     const places: PlaceLead[] = allRaw.map((p) => {
       const name           = (p.displayName as { text?: string })?.text ?? "";
@@ -334,6 +343,16 @@ export async function POST(req: NextRequest) {
         ratingCount:    typeof p.userRatingCount === "number" ? p.userRatingCount : null,
         businessStatus,
         isOpen:         openingHours?.openNow ?? null,
+        webPresence:    classifyWebsite(website).presence,
+        potential:      scoreLead({
+          name,
+          website,
+          rating:        typeof p.rating === "number" ? p.rating : null,
+          ratingCount:   typeof p.userRatingCount === "number" ? p.userRatingCount : null,
+          businessStatus,
+          phoneNorm:     phone ? normalizePhone(phone) : "",
+          brandRepeats:  brandCounts.get(brandKey(name)) ?? 1,
+        }),
       };
     });
 

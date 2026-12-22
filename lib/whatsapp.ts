@@ -1,24 +1,12 @@
 import "server-only";
 import { fonnteValidateNumbers } from "./fonnte";
 import { getFonnteKey } from "./getFonnteKey";
+import { normalizePhone } from "./phone";
 import { getConfig } from "./runtimeConfig";
 
-const FONNTE_URL = "https://api.fonnte.com/send";
+export { normalizePhone };
 
-/** Normalize Indonesian phone to 628xxx format (no +, no spaces).
- *  Normalizes purely by leading prefix — no length heuristic — so unusually
- *  long inputs are still prefixed consistently and caught by length validation
- *  at the call site instead of silently passing through unprefixed. */
-export function normalizePhone(raw: string): string {
-  let n = (raw ?? "").replace(/\D/g, "");
-  if (!n) return "";
-  // Strip a leading international "00" (e.g. 0062 → 62).
-  if (n.startsWith("00")) n = n.slice(2);
-  if (n.startsWith("62")) return n;
-  if (n.startsWith("0")) return "62" + n.slice(1);
-  if (n.startsWith("8")) return "62" + n;
-  return n;
-}
+const FONNTE_URL = "https://api.fonnte.com/send";
 
 type GatewayResult = { status: number; data: Record<string, unknown> | null };
 

@@ -10,6 +10,8 @@
  */
 
 import { getConfig } from "@/lib/runtimeConfig";
+import { normalizePhone } from "@/lib/phone";
+import { brandKey, classifyWebsite, scoreLead, type Potential, type WebPresence } from "./leadScore";
 
 export type PlaceLead = {
   placeId: string;
@@ -26,6 +28,9 @@ export type PlaceLead = {
   businessStatus: "OPERATIONAL" | "CLOSED_TEMPORARILY" | "CLOSED_PERMANENTLY" | null;
   isOpen: boolean | null;
   socialScan: SocialScanResult;
+  /** "social" = the listed website is only Instagram/Facebook/link-in-bio, i.e. no real site. */
+  webPresence: WebPresence;
+  potential: Potential;
 };
 
 export type SocialPlatform = "instagram" | "facebook" | "tiktok" | "linkedin" | "youtube" | "x";
@@ -368,6 +373,11 @@ export async function executeLeadFinderSearch(
   }
 
   const allRaw = Array.from(rawByKey.values());
+  const brandCounts = new Map<string, number>();
+  for (const p of allRaw) {
+    const key = brandKey((p.displayName as { text?: string })?.text ?? "");
+    if (key) brandCounts.set(key, (brandCounts.get(key) ?? 0) + 1);
+  }
   const places: PlaceLead[] = allRaw.map((p) => {
     const name = (p.displayName as { text?: string })?.text ?? "";
     const phone = (p.nationalPhoneNumber as string) ?? "";
@@ -390,6 +400,16 @@ export async function executeLeadFinderSearch(
       businessStatus,
       isOpen: openingHours?.openNow ?? null,
       socialScan: emptySocialScan("NOT_REQUESTED"),
+      webPresence: classifyWebsite(website).presence,
+      potential: scoreLead({
+        name,
+        website,
+        rating: typeof p.rating === "number" ? p.rating : null,
+        ratingCount: typeof p.userRatingCount === "number" ? p.userRatingCount : null,
+        businessStatus,
+        phoneNorm: normalizePhone(phone),
+        brandRepeats: brandCounts.get(brandKey(name)) ?? 1,
+      }),
     };
   });
 

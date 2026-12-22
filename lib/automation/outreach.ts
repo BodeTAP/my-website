@@ -18,7 +18,19 @@ const MAX_NEW_LEADS_PER_RUN = 15;
 const MAX_AUTO_REPLIES = 6;
 const DEFAULT_DAILY_CAP = 10; // shortcut: manual cap in Admin → Automation, ramp up by hand (5→10→15) as the number warms up
 
-type Facts = { category: string; address: string; rating: number | null; ratingCount: number | null };
+type Facts = {
+  category: string;
+  address: string;
+  rating: number | null;
+  ratingCount: number | null;
+  /** Potential 0-100 from lib/tools/leadScore (absent on leads queued before scoring existed). */
+  score?: number;
+  /** Set when the only "website" is a social profile, e.g. "Instagram". */
+  webLabel?: string | null;
+};
+
+const MIN_SCOUT_SCORE = 45; // "medium" tier and up; below that the reply odds are poor
+const UNSCORED_DEFAULT = 50;
 
 async function isEnabled(): Promise<boolean> {
   const row = await prisma.siteSetting.findUnique({ where: { key: "automation_enabled" } });
@@ -50,9 +62,18 @@ export async function runScout() {
   if (!target) return { skipped: "no_targets" };
 
   const result = await executeLeadFinderSearch({ ...target, mode: "standard" });
-  const candidates = result.places.filter(
-    (p) => !p.hasWebsite && p.businessStatus !== "CLOSED_PERMANENTLY" && /^628\d{7,12}$/.test(normalizePhone(p.phone ?? "")),
-  );
+  // No real website (none, or only Instagram/Facebook/link-in-bio), open, reachable on a mobile
+  // number, not a chain or institution, and promising enough; best prospects first.
+  const candidates = result.places
+    .filter(
+      (p) =>
+        p.webPresence !== "website" &&
+        p.businessStatus !== "CLOSED_TEMPORARILY" &&
+        p.potential.tier !== "excluded" &&
+        p.potential.score >= MIN_SCOUT_SCORE &&
+        /^628\d{7,12}$/.test(normalizePhone(p.phone ?? "")),
+    )
+    .sort((a, b) => b.potential.score - a.potential.score);
 
   const phones = candidates.map((p) => normalizePhone(p.phone));
   const existing = new Set(
@@ -67,21 +88,29 @@ export async function runScout() {
     const whatsapp = normalizePhone(p.phone);
     if (existing.has(whatsapp) || notOnWA.has(whatsapp) || created >= MAX_NEW_LEADS_PER_RUN) continue;
     existing.add(whatsapp);
-    const facts: Facts = { category: p.category, address: p.address, rating: p.rating, ratingCount: p.ratingCount };
+    const facts: Facts = {
+      category: p.category,
+      address: p.address,
+      rating: p.rating,
+      ratingCount: p.ratingCount,
+      score: p.potential.score,
+      webLabel: p.potential.webLabel,
+    };
     await prisma.lead.create({
       data: {
         name: p.name,
         businessName: p.name,
         whatsapp,
         status: "NEW",
-        notes: `Auto-scout: ${target.query} di ${target.city}`,
+        notes: `Auto-scout: ${target.query} di ${target.city} · potensi ${p.potential.score} (${p.potential.reasons.join(", ")})`,
         outreachStage: "QUEUED",
         outreachFacts: facts,
       },
     });
     created++;
   }
-  return { target, found: result.places.length, qualified: candidates.length, notOnWhatsApp: notOnWA.size, created };
+  const excluded = result.places.filter((p) => p.potential.tier === "excluded").length;
+  return { target, found: result.places.length, excluded, qualified: candidates.length, notOnWhatsApp: notOnWA.size, created };
 }
 
 // ── Opener ─────────────────────────────────────────────────────────────────────
@@ -91,7 +120,7 @@ Tujuan satu-satunya: memancing balasan. Bukan menjual.
 Aturan ketat:
 - Bahasa Indonesia santai tapi sopan, tepat 3 kalimat, maksimal 50 kata: (1) salam + perkenalan, (2) satu pengamatan, (3) pertanyaan. Sapa "Bapak/Ibu", jangan menebak nama atau gender.
 - Perkenalkan diri hanya sebagai "dari MFWEB". Jangan sebut nama orang.
-- Sebut SATU pengamatan konkret yang benar-benar ada di data (rating, jumlah ulasan, atau belum ketemu website di Google Maps). Jangan menambah fakta yang tidak ada di data. Jika rating kosong, pakai fakta "belum ketemu website".
+- Sebut SATU pengamatan konkret yang benar-benar ada di data (rating, jumlah ulasan, belum ketemu website di Google Maps, atau di Google Maps baru tercantum Instagram/Facebook-nya saja jika data menyebutnya). Jangan menambah fakta yang tidak ada di data. Jika rating kosong, pakai fakta "belum ketemu website".
 - Jangan menjual, jangan sebut harga, paket, diskon, atau tautan.
 - Akhiri dengan SATU pertanyaan ringan yang meminta pendapat, mis. apakah sudah terpikir punya website sendiri.
 - Sebut "Karawang" hanya jika ada di alamat bisnis.
@@ -110,7 +139,8 @@ async function draftOpener(lead: { businessName: string }, facts: Facts): Promis
   });
   const user =
     `Nama bisnis: ${lead.businessName}\nKategori: ${facts.category}\nAlamat: ${facts.address}\n` +
-    `Rating Google: ${facts.rating ?? "-"} dari ${facts.ratingCount ?? 0} ulasan\nWebsite: belum ada\n\n` +
+    `Rating Google: ${facts.rating ?? "-"} dari ${facts.ratingCount ?? 0} ulasan\n` +
+    `Website: ${facts.webLabel ? `belum ada, di Google Maps hanya tercantum ${facts.webLabel}` : "belum ada"}\n\n` +
     `Pesan terkirim sebelumnya (jangan mirip):\n${recent.map((m) => `- ${m.body}`).join("\n") || "- (belum ada)"}`;
   for (let attempt = 0; attempt < 2; attempt++) {
     const { message } = await geminiJson(OPENER_SYSTEM, user, z.object({ message: z.string() }));
@@ -139,10 +169,14 @@ export async function runSendOne() {
   // Replies only reach the AI through the gateway, so never send an opener from anywhere else.
   if (!(await gatewayOnline())) return { skipped: "gateway_offline" };
 
-  const lead = await prisma.lead.findFirst({
+  // Highest potential first; ties go to the oldest. shortcut: scores live in JSON, so sort the first 200 in memory, move to a column if the queue grows past that.
+  const queued = await prisma.lead.findMany({
     where: { outreachStage: "QUEUED", doNotContact: false, waOptInStatus: { not: "OPTED_OUT" } },
     orderBy: { createdAt: "asc" },
+    take: 200,
   });
+  const scoreOf = (l: (typeof queued)[number]) => (l.outreachFacts as Facts | null)?.score ?? UNSCORED_DEFAULT;
+  const lead = queued.reduce<(typeof queued)[number] | null>((best, l) => (!best || scoreOf(l) > scoreOf(best) ? l : best), null);
   if (!lead) return { skipped: "queue_empty" };
 
   // Claim first so overlapping cron runs can never double-send to the same lead.
