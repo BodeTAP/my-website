@@ -9,3 +9,13 @@ if(form){
   location.assign(form.action+'?text='+encodeURIComponent('Halo Berkah Jaya Trans, apakah ada armada tersedia pada '+day+' dari '+from.value.trim()+' ke '+to.value.trim()+' untuk '+count.value+' orang? Mohon info tarif dan fasilitasnya.'))
  })
 }
+const gallery=document.querySelector('.gallery')
+if(gallery){
+ const photos=[...gallery.querySelectorAll('figure')]
+ let current=0
+ gallery.querySelectorAll('button').forEach((button,i)=>button.onclick=()=>{
+  current=(current+(i?1:-1)+photos.length)%photos.length
+  photos.forEach((photo,j)=>photo.hidden=j!==current)
+  gallery.querySelector('span').textContent=(current+1)+' / '+photos.length
+ })
+}
