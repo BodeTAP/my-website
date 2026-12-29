@@ -59,3 +59,11 @@ if('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: red
 }
 
 
+document.querySelectorAll('.album').forEach(album=>{
+ const photos=album.querySelectorAll('figure')
+ const thumbs=album.querySelectorAll('.thumbs button')
+ thumbs.forEach((b,i)=>b.onclick=()=>{
+  photos.forEach((f,k)=>f.hidden=i!==k)
+  thumbs.forEach((t,k)=>t.setAttribute('aria-pressed',String(i===k)))
+ })
+})

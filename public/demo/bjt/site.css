@@ -199,3 +199,14 @@ body:has(dialog[open]){overflow:hidden}
  header:after{animation:progress linear both;animation-timeline:scroll(root)}
  }
 }
+.album{min-width:0}
+.album .zoom{background:#17191a}
+.album .zoom img{height:clamp(280px,29vw,510px);aspect-ratio:auto;object-fit:contain}
+.album .zoom img[src*="commuter-setir"]{max-width:480px;margin:auto}
+.thumbs{display:flex;gap:10px;margin-top:18px}
+.thumbs button{width:22%;max-width:106px;font-size:12px;font-weight:700;padding:0 0 5px;background:white;color:#474848;border-radius:8px;overflow:hidden;border:2px solid transparent}
+.thumbs img{aspect-ratio:1.6;border-radius:4px;margin-bottom:4px}
+.thumbs button[aria-pressed=true]{color:var(--red);border-color:currentColor}
+.thumbs button:hover{background:#f5f5f5}
+@media(max-width:600px){.album .zoom img{height:66vw}.thumbs{gap:5px}.thumbs button{width:24%}}
+@media(prefers-reduced-motion:no-preference){.album figure:not([hidden]){animation:enterBjt .34s ease-out}}
