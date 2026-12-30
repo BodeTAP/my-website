@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import { CheckCircle2, Clock, FileText, XCircle, AlertTriangle } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { getClientIP, rateLimit } from "@/lib/rateLimit";
 import { fetchPaymentChannels } from "@/lib/tripay";
 import { getSiteSettings } from "@/lib/siteSettings";
 import PaymentSelector from "./PaymentSelector";
@@ -30,6 +32,17 @@ function fmtDate(d: Date) {
 export default async function PublicPayPage({ params }: Params) {
   const { invoiceNo } = await params;
   const decoded = decodeURIComponent(invoiceNo);
+
+  // Older invoice numbers are short enough to guess, so slow down anyone trying them in bulk.
+  const ip = getClientIP({ headers: await headers() });
+  const { allowed } = await rateLimit(`pay-page:${ip}`, 30, 60_000);
+  if (!allowed) {
+    return (
+      <div className="min-h-screen bg-[#F8F9FA] flex items-center justify-center px-4 text-center text-slate-700 text-sm">
+        Terlalu banyak permintaan. Coba lagi dalam satu menit.
+      </div>
+    );
+  }
 
   const [invoice, channels, settings] = await Promise.all([
     prisma.invoice.findUnique({

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { motion, AnimatePresence } from "framer-motion";
+import { createInvoiceNo } from "@/lib/invoiceNumber";
 
 type Client = { id: string; businessName: string; phone: string | null; user: { name: string | null; email: string } };
 type LineItem = { label: string; amount: number };
@@ -33,14 +34,6 @@ const ADDON_PRESETS: LineItem[] = [
   { label: "DP 50%",                      amount: 0 },  // user fills amount
 ];
 
-function generateInvoiceNo() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const rand = Math.floor(Math.random() * 900) + 100;
-  return `INV-${y}${m}-${rand}`;
-}
-
 function displayRp(val: number) {
   return val > 0 ? val.toLocaleString("id-ID") : "";
 }
@@ -57,7 +50,7 @@ export default function NewInvoiceModal({ clients }: { clients: Client[] }) {
   const [error, setError]     = useState("");
 
   const [clientId, setClientId]       = useState("");
-  const [invoiceNo, setInvoiceNo]     = useState(generateInvoiceNo());
+  const [invoiceNo, setInvoiceNo]     = useState(() => createInvoiceNo("INV"));
   const [dueDate, setDueDate]         = useState("");
   const [whatsappMsg, setWhatsappMsg] = useState("");
   const [lineItems, setLineItems]     = useState<LineItem[]>([{ label: "", amount: 0 }]);
@@ -70,7 +63,7 @@ export default function NewInvoiceModal({ clients }: { clients: Client[] }) {
   const total = lineItems.reduce((s, i) => s + (i.amount || 0), 0);
 
   function handleOpen() {
-    setInvoiceNo(generateInvoiceNo());
+    setInvoiceNo(createInvoiceNo("INV"));
     setClientId(""); setDueDate(""); setWhatsappMsg(""); setError("");
     setLineItems([{ label: "", amount: 0 }]);
     setSelectedClient(null);

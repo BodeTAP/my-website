@@ -1,13 +1,9 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { settleInvoice } from "@/lib/invoicePayment";
 import { verifyWebhookSignature } from "@/lib/tripay";
 import { sendWA, waMsg } from "@/lib/whatsapp";
 import { getSiteSettings, renderSettingTemplate, getAdminPhone, isWaNotifyEnabled } from "@/lib/siteSettings";
-
-type InvoiceLineItem = {
-  type?: string;
-  packageId?: string;
-};
 
 /**
  * POST /api/webhooks/tripay
@@ -67,56 +63,21 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    const updateResult = await prisma.invoice.updateMany({
-      where: { tripayRef: reference, status: { not: "PAID" } },
-      data:  {
-        status: "PAID",
-        paidAt: paid_at ? new Date(paid_at * 1000) : new Date(),
-      },
-    });
+    if (!invoice) {
+      console.error(`[Tripay Webhook] Pembayaran ${reference} tidak cocok dengan invoice mana pun`);
+      return NextResponse.json({ success: true });
+    }
 
-    const newlyPaid = updateResult.count > 0;
+    // Throws (500) if the credit top-up fails, so Tripay retries the callback.
+    const newlyPaid = await settleInvoice(invoice, reference, paid_at ? new Date(paid_at * 1000) : new Date());
     console.log(
       newlyPaid
         ? `[Tripay Webhook] Invoice ${reference} ditandai LUNAS`
         : `[Tripay Webhook] Invoice ${reference} sudah pernah ditandai LUNAS`,
     );
 
-    if (invoice && newlyPaid) {
-      const lineItems = Array.isArray(invoice.lineItems)
-        ? (invoice.lineItems as unknown as InvoiceLineItem[])
-        : [];
-      const creditItem = lineItems.find((item) => item.type === "credit_package");
-
-      if (creditItem?.packageId) {
-        const existingTopup = await prisma.creditTransaction.findFirst({
-          where: {
-            clientId: invoice.clientId,
-            type: "TOPUP",
-            meta: { path: ["invoiceId"], equals: invoice.id },
-          },
-          select: { id: true },
-        });
-
-        const pkg = await prisma.creditPackage.findUnique({
-          where: { id: String(creditItem.packageId) },
-        });
-
-        if (pkg && !existingTopup) {
-          const { topupCredits } = await import("@/lib/credits");
-          await topupCredits(
-            invoice.clientId,
-            pkg.credits + pkg.bonusCredit,
-            `Pembelian Paket ${pkg.name}`,
-            pkg.id,
-            { invoiceId: invoice.id, invoiceNo: invoice.invoiceNo, tripayRef: reference },
-          );
-        }
-      }
-    }
-
     // Send WA notifications after response via after()
-    if (invoice && newlyPaid) {
+    if (newlyPaid) {
       const clientName  = invoice.client.user.name ?? invoice.client.businessName;
 
       after(async () => {

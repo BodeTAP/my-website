@@ -63,7 +63,7 @@ export async function rateLimit(
   return { allowed: true, remaining: limit - entry.count, retryAfterMs: 0 };
 }
 
-export function getClientIP(req: Request): string {
+export function getClientIP(req: Pick<Request, "headers">): string {
   // On Vercel, the LAST entry in X-Forwarded-For is appended by the edge proxy
   // and cannot be spoofed — the first entries can be forged by the client.
   const forwarded = req.headers.get("x-forwarded-for");

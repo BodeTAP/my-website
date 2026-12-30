@@ -55,6 +55,37 @@ export async function deductCredits(
   });
 }
 
+/** Top-up inside a caller-owned transaction, so it commits or rolls back with the caller's writes. */
+export async function topupCreditsTx(
+  tx: Prisma.TransactionClient,
+  clientId: string,
+  amount: number,
+  description: string,
+  packageId?: string,
+  meta?: Record<string, unknown>,
+): Promise<number> {
+  const updated = await tx.clientCredit.upsert({
+    where: { clientId },
+    update: { balance: { increment: amount } },
+    create: { clientId, balance: amount },
+    select: { balance: true },
+  });
+
+  await tx.creditTransaction.create({
+    data: {
+      clientId,
+      amount,
+      type: "TOPUP",
+      description,
+      meta: packageId || meta
+        ? ({ ...(packageId ? { packageId } : {}), ...(meta ?? {}) } as Prisma.InputJsonValue)
+        : undefined,
+    },
+  });
+
+  return updated.balance;
+}
+
 export async function topupCredits(
   clientId: string,
   amount: number,
@@ -63,29 +94,7 @@ export async function topupCredits(
   meta?: Record<string, unknown>,
 ): Promise<number> {
   if (amount <= 0) return getClientBalance(clientId);
-
-  return prisma.$transaction(async (tx) => {
-    const updated = await tx.clientCredit.upsert({
-      where: { clientId },
-      update: { balance: { increment: amount } },
-      create: { clientId, balance: amount },
-      select: { balance: true },
-    });
-
-    await tx.creditTransaction.create({
-      data: {
-        clientId,
-        amount,
-        type: "TOPUP",
-        description,
-        meta: packageId || meta
-          ? ({ ...(packageId ? { packageId } : {}), ...(meta ?? {}) } as Prisma.InputJsonValue)
-          : undefined,
-      },
-    });
-
-    return updated.balance;
-  });
+  return prisma.$transaction((tx) => topupCreditsTx(tx, clientId, amount, description, packageId, meta));
 }
 
 export async function grantWelcomeCredits(
