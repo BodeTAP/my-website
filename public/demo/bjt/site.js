@@ -81,3 +81,8 @@ for(const [id,key] of [['pilih','unit'],['rute','layanan']]){
  const value=query.get(key)
  if(value && /^[0-9]$/.test(value))document.querySelector('#'+id+' [data-unit="'+value+'"]')?.click()
 }
+const header=document.querySelector('header')
+function updateHeader(){header.classList.toggle('solid',window.scrollY>12)}
+updateHeader()
+addEventListener('scroll',updateHeader,{passive:true})
+addEventListener('pageshow',updateHeader)
