@@ -3,26 +3,34 @@ if(form){
  const [from,to,date,count]=form.querySelectorAll('input')
  const now=new Date()
  date.min=new Date(+now-now.getTimezoneOffset()*60000).toISOString().slice(0,10)
+ const back=form.querySelector('.backdate input')
+ const tabs=[...document.querySelectorAll('.modes button')]
+ let mode=0
+ function chooseTrip(i){
+  mode=i
+  tabs.forEach((t,k)=>t.setAttribute('aria-pressed',String(i===k)))
+  back.parentElement.hidden=back.disabled=i!==1
+  back.required=i===1
+  form.classList.toggle('returning',i===1)
+  from.placeholder=i===2?'Alamat / bandara':'Kota atau alamat'
+  to.placeholder=i===2?'Bandara / alamat':'Mau ke mana?'
+ }
+ tabs.forEach((t,i)=>t.onclick=()=>chooseTrip(i))
+ date.oninput=()=>{back.min=date.value||date.min;if(back.value<back.min)back.value=''}
+ back.min=date.min
+ chooseTrip(0)
  form.addEventListener('submit',e=>{
   e.preventDefault()
   const selected=document.querySelector('.chosen article:not([hidden]) h3')?.textContent
   const day=new Date(date.value+'T12:00').toLocaleDateString('id-ID',{dateStyle:'long'})
-  location.assign(form.action+'?text='+encodeURIComponent('Halo Berkah Jaya Trans, apakah ada armada tersedia pada '+day+' dari '+from.value.trim()+' ke '+to.value.trim()+' untuk '+count.value+' orang? '+(selected?'Pilihan saya: '+selected+'. ':'')+'Mohon info tarif dan fasilitasnya.'))
- })
-}
-const gallery=document.querySelector('.gallery')
-if(gallery){
- const photos=[...gallery.querySelectorAll('figure')]
- let current=0
- gallery.querySelectorAll('button').forEach((button,i)=>button.onclick=()=>{
-  current=(current+(i?1:-1)+photos.length)%photos.length
-  photos.forEach((photo,j)=>photo.hidden=j!==current)
-  gallery.querySelector('span').textContent=(current+1)+' / '+photos.length
+  const trip=tabs[mode].textContent+(mode===1?', kembali '+new Date(back.value+'T12:00').toLocaleDateString('id-ID',{dateStyle:'long'}):'')
+  location.assign(form.action+'?text='+encodeURIComponent('Halo Berkah Jaya Trans, apakah ada armada tersedia pada '+day+' dari '+from.value.trim()+' ke '+to.value.trim()+' untuk '+count.value+' orang? '+trip+'. '+(selected?'Pilihan saya: '+selected+'. ':'')+'Mohon info tarif dan fasilitasnya.'))
  })
 }
 document.querySelectorAll('.choices').forEach(group=>{
  const cards=group.parentElement.querySelectorAll('article')
  group.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+  if(group.parentElement.id==='rute'){const airport=b.dataset.unit==='3';if(airport||document.querySelectorAll('.modes button')[2].getAttribute('aria-pressed')==='true')document.querySelectorAll('.modes button')[airport?2:0].click()}
   group.parentElement.classList.add('chosen')
   group.querySelectorAll('button').forEach(t=>t.setAttribute('aria-pressed',String(b===t)))
   cards.forEach((card,i)=>card.hidden=i!==Number(b.dataset.unit))
@@ -67,3 +75,9 @@ document.querySelectorAll('.album').forEach(album=>{
   thumbs.forEach((t,k)=>t.setAttribute('aria-pressed',String(i===k)))
  })
 })
+
+const query=new URLSearchParams(location.search)
+for(const [id,key] of [['pilih','unit'],['rute','layanan']]){
+ const value=query.get(key)
+ if(value && /^[0-9]$/.test(value))document.querySelector('#'+id+' [data-unit="'+value+'"]')?.click()
+}

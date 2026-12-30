@@ -210,3 +210,127 @@ body:has(dialog[open]){overflow:hidden}
 .thumbs button:hover{background:#f5f5f5}
 @media(max-width:600px){.album .zoom img{height:66vw}.thumbs{gap:5px}.thumbs button{width:24%}}
 @media(prefers-reduced-motion:no-preference){.album figure:not([hidden]){animation:enterBjt .34s ease-out}}
+/* BJT rental catalogue */
+:root{--red:#dc0926;--ink:#13151a;--pad:max(6.5vw,(100vw - 1380px)/2)}
+.utility{background:#14151a;color:#fff;display:flex;gap:32px;align-items:center;padding:8px var(--pad);font-size:12px}
+.utility svg{width:15px;height:15px;margin-right:7px}
+.utility a:first-child{margin-right:auto}
+.utility a{font-weight:600}
+.utility a:hover,footer a:hover{color:#ff9aaa}
+header{height:74px}
+header img{width:104px}
+nav{font-size:14px;gap:2.6vw}
+.btn,header .btn{border-radius:50px;gap:10px}
+.hero{min-height:clamp(500px,43vw,800px)}
+.hero>div{padding:5vw 0 9vw}
+.hero h1{font-size:clamp(56px,5.85vw,103px);letter-spacing:-.052em}
+.hero em{color:#ff3348;font-style:normal}
+.hero p{font-size:clamp(16px,1.28vw,22px);max-width:min(38vw,42ch);margin:19px 0 27px}
+.hero a{padding:12px 21px;font-size:14px;background:white;color:#13151a;border-radius:40px;border:1px solid white}
+.hero a+a{margin-left:12px;background:#15171a55;color:white;border-color:#ffffff99}
+.hero a:hover{background:var(--red);color:white;border-color:var(--red)}
+.hero svg{transform:rotate(0deg)}
+.booking,.hero+.booking,.booking:not(.hero+.booking){background:white;margin:38px var(--pad);padding:0;border-radius:19px;box-shadow:0 12px 42px #15172b18;border:1px solid #eee}
+.hero+.booking{margin-top:clamp(-108px,-6.4vw,-68px);margin-bottom:0}
+.modes{display:flex;gap:26px;padding:0 28px;border-bottom:1px solid #e5e6ea}
+.modes button{display:flex;align-items:center;gap:9px;background:none;padding:15px 0;font-size:14px;font-weight:750;border-bottom:3px solid transparent;color:#43434b}
+.modes button[aria-pressed=true]{color:var(--red);border-color:currentColor}
+form{padding:21px 28px 0;gap:14px;align-items:end}
+form label,form label:first-child{padding:0;border:0;font-size:13px}
+label svg{height:17px;width:17px;margin-right:6px}
+form input,.booking input{background:#f5f5f7;border:1px solid #e7e7eb;padding:0 12px;border-radius:8px;margin:8px 0 0;width:100%;height:46px;font-size:14px}
+form .btn{height:46px;border-radius:9px;padding-inline:22px}
+.booking small{margin:12px 28px 18px;font-size:12px}
+[hidden]{display:none!important}
+@media(min-width:1101px){.returning{grid-template-columns:1fr 1fr 1fr .85fr 1fr auto}.backdate{grid-column:4;grid-row:1}}
+.lineup,#cara{padding:56px var(--pad)}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:26px}
+.bar a{font-size:14px}
+.bar svg{margin-left:6px}
+h2{font-size:clamp(32px,3vw,54px)}
+.cars,.features,#cara ol{display:grid;gap:22px;grid-template-columns:repeat(3,1fr)}
+.cars a{border-radius:19px;padding:25px;background:#f5f5f6;overflow:hidden}
+.cars img{width:100%;aspect-ratio:2;display:block;mix-blend-mode:multiply;object-fit:contain}
+.cars div{margin-top:20px;position:relative}
+.cars h3{font-size:clamp(19px,1.65vw,32px);letter-spacing:-.04em}
+.cars span{color:#595b62;font-size:14px;font-weight:550}
+.cars svg{position:absolute;right:0;top:6px;background:var(--ink);color:white;padding:10px;border-radius:50%;width:40px;height:40px}
+.cars a:hover svg{background:var(--red)}
+.features{grid-template-columns:1fr 1fr;margin:0 var(--pad)}
+.features a{display:flex;flex-direction:column;align-items:start;justify-content:center;gap:22px;background:linear-gradient(90deg,#14151af7,#14151a95 54%,transparent),url(terminal.webp) center/cover;border-radius:20px;padding:3vw;color:white;min-height:210px}
+.features a+a{background-image:linear-gradient(90deg,#14151af7,#14151a80 54%,transparent),url(grantour-kabin.webp)}
+.features h2{font-size:clamp(26px,2.3vw,46px);max-width:11ch}
+.features span{background:var(--red);border-radius:40px;padding:9px 17px;font-size:14px}
+.features svg{margin-left:7px}
+#cara ol{list-style:none;padding:0;grid-template-columns:repeat(4,1fr);margin:32px 0 0}
+#cara li{display:flex;gap:14px}
+#cara svg{width:45px;height:45px;padding:11px;color:var(--red);background:#ffecef;border-radius:50%}
+#cara p{margin:6px 0;font-size:14px}
+#cara b{font-size:17px}
+.services,.visit,footer{background:#111319}
+footer{align-items:start;padding-block:58px}
+footer div{display:grid;gap:10px;font-size:14px}
+footer p{color:#ccc;margin:0;max-width:29ch}
+footer a{font-weight:550;color:#ddd}
+footer .btn{color:white}
+footer b{margin-bottom:6px}
+.catalog{padding-block:55px}
+.catalog article:not([hidden]){background:#f5f5f6;padding:3vw;border-radius:22px}
+@media(prefers-reduced-motion:no-preference){
+ .cars img,.features a,.cars svg{transition:transform .45s ease}
+ .cars a:hover img{transform:translateY(-5px) scale(1.04)}
+ .features a:hover{transform:translateY(-4px)}
+ .cars a:hover svg{transform:rotate(-35deg)}
+}
+@media(max-width:1100px){
+ .cars a{padding:16px}
+ .cars svg{width:30px;height:30px;padding:6px}
+ #cara ol{grid-template-columns:1fr 1fr}
+ .hero>div{padding-bottom:125px}
+ .hero img{object-position:80% center}
+}
+@media(max-width:800px){
+ .utility{display:none}
+ header{height:auto}
+ nav{font-size:13px}
+ .hero{min-height:0}
+ .hero>div{padding:32px 0 70vw}
+ .hero h1{font-size:clamp(44px,11vw,70px)}
+ .hero p{max-width:42ch;margin:15px 0 20px}
+ .hero img{object-position:98% center}
+ .hero a{font-size:13px;padding:10px 13px}
+ .hero a+a{margin-left:5px}
+ .booking,.booking:not(.hero+.booking),.hero+.booking{margin-inline:4vw}
+ .hero+.booking{margin-top:-30px}
+ .modes{padding:0 14px;gap:8px;justify-content:space-between}
+ .modes button{font-size:13px;gap:4px}
+ .modes svg{width:16px}
+ form{padding:16px 14px 0;grid-template-columns:1fr 1fr;gap:13px 10px}
+ form label,form label:first-child{display:block}
+ .booking input{padding:0 8px;font-size:13px;height:42px}
+ .booking small{margin:12px 14px 16px}
+ .backdate{grid-column:1/-1}
+ .lineup,#cara{padding-block:38px}
+ .cars,.features{gap:13px}
+ .cars svg{display:none}
+ .cars h3{font-size:17px}
+ .cars span{font-size:12px}
+ .features a{padding:24px}
+ footer{display:grid;grid-template-columns:1fr 1fr}
+ footer div:first-child,footer div:last-child{grid-column:1/-1}
+ .catalog article:not([hidden]){padding:18px}
+}
+@media(max-width:620px){
+ nav a:last-child,.modes svg{display:none}
+ nav{font-size:14px}
+ .bar h2{font-size:26px}
+ .bar a{font-size:12px}
+ .bar svg{display:none}
+ .cars,.features,#cara ol{grid-template-columns:1fr}
+ .cars a{display:flex;align-items:center;gap:12px;padding:19px 10px}
+ .cars img{width:43%}
+ .cars div{margin:0}
+ .features a{min-height:175px}
+ .modes button{font-size:12px}
+}
+@media(max-width:370px){form{grid-template-columns:1fr}.bar{flex-wrap:wrap}.hero a{padding:9px 10px}.modes button{font-size:11px}.catalog article:not([hidden]){padding:12px}}
