@@ -127,6 +127,16 @@ user confirms a lasting preference, project decision, or important current state
   Secrets are intentionally NOT in SITE_SETTING_DEFAULTS (it feeds public
   layouts).
 
+- On 2026-12-30, `runScout()` walks `automation_targets` in order until the queue
+  covers the daily cap, max 8 searches/day; position and count live in SiteSetting
+  `automation_scout_state`. Targets in the DB were expanded to 606 lines (100
+  keywords x Karawang, Bekasi, Cikarang, Purwakarta, Cikampek, Subang).
+- On 2026-12-30, invoice settlement and credit top-up share one transaction in
+  `lib/invoicePayment.ts`, which also renews expired Tripay checkouts. Public
+  invoice numbers must come from `lib/invoiceNumber.ts` (random, never sequential).
+  Fonnte webhooks fail closed without `FONNTE_WEBHOOK_SECRET`; saving a device in
+  admin adds the secret to its webhook URLs.
+
 ## Current Focus
 
 - Portal Invoice Generator is implemented as a client document generator using

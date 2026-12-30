@@ -43,6 +43,11 @@ export function startOfWibDay(now = new Date()): Date {
   return new Date(d.getTime() - WIB_OFFSET_MS);
 }
 
+/** WIB calendar date, e.g. "2026-12-31". */
+export function wibDay(now = new Date()): string {
+  return new Date(now.getTime() + WIB_OFFSET_MS).toISOString().slice(0, 10);
+}
+
 /** Mon–Sat, 09:00–16:59 WIB. */
 export function isSendWindow(now = new Date()): boolean {
   const { hour, day } = wibParts(now);

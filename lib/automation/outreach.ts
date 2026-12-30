@@ -6,7 +6,7 @@ import { getAdminPhone, getSiteSettings } from "@/lib/siteSettings";
 import { executeLeadFinderSearch } from "@/lib/tools/leadFinderCore";
 import { getConfig } from "@/lib/runtimeConfig";
 import { geminiJson } from "./gemini";
-import { PACKAGES, PRICE_TEXT, fixGreeting, formatOpener, wibGreeting, isSendWindow, lintOpener, lintReply, startOfWibDay, type PackageKey } from "./guards";
+import { PACKAGES, PRICE_TEXT, fixGreeting, formatOpener, wibGreeting, isSendWindow, lintOpener, lintReply, startOfWibDay, wibDay, type PackageKey } from "./guards";
 
 /**
  * Autonomous outreach: scout → opener → AI replies → notify the owner when a lead is READY.
@@ -14,7 +14,9 @@ import { PACKAGES, PRICE_TEXT, fixGreeting, formatOpener, wibGreeting, isSendWin
  * Kill switch: SiteSetting `automation_enabled` must be "true" (default off).
  */
 
-const MAX_NEW_LEADS_PER_RUN = 15;
+const MAX_SEARCHES_PER_DAY = 8; // Google Places is billed per page; one search is at most 3 pages
+const SCOUT_BUDGET_MS = 35_000; // start no new search after this, the routes stop at 60s
+const SCOUT_STATE_KEY = "automation_scout_state";
 const MAX_AUTO_REPLIES = 6;
 const DEFAULT_DAILY_CAP = 10; // shortcut: manual cap in Admin → Automation, ramp up by hand (5→10→15) as the number warms up
 
@@ -45,22 +47,41 @@ async function notifyOwner(text: string) {
 
 // ── Scout ──────────────────────────────────────────────────────────────────────
 
-/** Targets "klinik|Karawang" separated by newline or ";" — one target per run, rotating by day. */
-function pickTarget(raw: string, now = new Date()): { query: string; city: string } | null {
-  const targets = (raw || "klinik|Karawang")
-    .split(/[;\n]/)
-    .map((t) => t.split("|").map((s) => s.trim()))
-    .filter((p) => p.length === 2 && p[0] && p[1]);
-  if (targets.length === 0) return null;
-  const [query, city] = targets[Math.floor(now.getTime() / 86_400_000) % targets.length];
-  return { query, city };
+type Target = { query: string; city: string };
+
+/** Targets "klinik|Karawang" separated by newline or ";", duplicates removed. */
+export function parseTargets(raw: string): Target[] {
+  const seen = new Set<string>();
+  const targets: Target[] = [];
+  for (const line of (raw || "klinik|Karawang").split(/[;\n]/)) {
+    const [query, city, ...rest] = line.split("|").map((s) => s.trim());
+    const key = `${query}|${city}`.toLowerCase();
+    if (!query || !city || rest.length > 0 || seen.has(key)) continue;
+    seen.add(key);
+    targets.push({ query, city });
+  }
+  return targets;
 }
 
-export async function runScout() {
-  if (!(await isEnabled())) return { skipped: "automation_disabled" };
-  const target = pickTarget(await getConfig("automation_targets"));
-  if (!target) return { skipped: "no_targets" };
+/** Where the rotation stands and how many searches today used, kept across runs. */
+async function loadScoutState(today: string): Promise<{ day: string; searches: number; next: number }> {
+  const row = await prisma.siteSetting.findUnique({ where: { key: SCOUT_STATE_KEY } });
+  let saved: { day?: unknown; searches?: unknown; next?: unknown } = {};
+  try {
+    saved = JSON.parse(row?.value ?? "{}") ?? {};
+  } catch {
+    // Unreadable state: start over from the first target.
+  }
+  const int = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 ? (v as number) : 0);
+  return { day: today, searches: saved.day === today ? int(saved.searches) : 0, next: int(saved.next) };
+}
 
+async function dailyCap(): Promise<number> {
+  return Number(await getConfig("automation_daily_cap")) || DEFAULT_DAILY_CAP;
+}
+
+/** Searches one target and queues every qualified new lead. */
+async function scoutTarget(target: Target) {
   const result = await executeLeadFinderSearch({ ...target, mode: "standard" });
   // No real website (none, or only Instagram/Facebook/link-in-bio), open, reachable on a mobile
   // number, not a chain or institution, and promising enough; best prospects first.
@@ -86,7 +107,7 @@ export async function runScout() {
   let created = 0;
   for (const p of candidates) {
     const whatsapp = normalizePhone(p.phone);
-    if (existing.has(whatsapp) || notOnWA.has(whatsapp) || created >= MAX_NEW_LEADS_PER_RUN) continue;
+    if (existing.has(whatsapp) || notOnWA.has(whatsapp)) continue;
     existing.add(whatsapp);
     const facts: Facts = {
       category: p.category,
@@ -109,8 +130,49 @@ export async function runScout() {
     });
     created++;
   }
-  const excluded = result.places.filter((p) => p.potential.tier === "excluded").length;
-  return { target, found: result.places.length, excluded, qualified: candidates.length, notOnWhatsApp: notOnWA.size, created };
+  return { target: `${target.query} di ${target.city}`, found: result.places.length, qualified: candidates.length, notOnWhatsApp: notOnWA.size, created };
+}
+
+/**
+ * Walks through the targets until the queue holds a full day of openers. Leads beyond that stay
+ * queued, so the next days need fewer (paid) searches.
+ */
+export async function runScout() {
+  if (!(await isEnabled())) return { skipped: "automation_disabled" };
+  const targets = parseTargets(await getConfig("automation_targets"));
+  if (targets.length === 0) return { skipped: "no_targets" };
+
+  const wanted = await dailyCap();
+  // Same filter runSendOne uses, so leads that can never be sent do not count as stock.
+  const countQueue = () =>
+    prisma.lead.count({ where: { outreachStage: "QUEUED", doNotContact: false, waOptInStatus: { not: "OPTED_OUT" } } });
+  let queued = await countQueue();
+  if (queued >= wanted) return { skipped: "queue_full", queued };
+
+  const startedAt = Date.now();
+  const state = await loadScoutState(wibDay());
+  if (state.searches >= MAX_SEARCHES_PER_DAY) return { skipped: "daily_search_limit", queued };
+
+  const runs: Awaited<ReturnType<typeof scoutTarget>>[] = [];
+  for (let i = 0; i < targets.length; i++) {
+    if (queued >= wanted || state.searches >= MAX_SEARCHES_PER_DAY || Date.now() - startedAt > SCOUT_BUDGET_MS) break;
+    const target = targets[state.next % targets.length];
+    state.next = (state.next + 1) % targets.length;
+    state.searches++;
+    // Saved before searching: a crash or timeout still counts against the quota and moves on.
+    const value = JSON.stringify(state);
+    await prisma.siteSetting.upsert({ where: { key: SCOUT_STATE_KEY }, create: { key: SCOUT_STATE_KEY, value }, update: { value } });
+    try {
+      runs.push(await scoutTarget(target));
+    } catch (err) {
+      // Most likely the API key or quota, so further searches would fail as well.
+      if (runs.length === 0) throw err;
+      console.error("[Outreach] runScout", err);
+      break;
+    }
+    queued = await countQueue();
+  }
+  return { created: runs.reduce((n, r) => n + r.created, 0), queued, searchesToday: state.searches, runs };
 }
 
 // ── Opener ─────────────────────────────────────────────────────────────────────
@@ -157,7 +219,7 @@ export async function runSendOne() {
   if (!(await isEnabled())) return { skipped: "automation_disabled" };
   if (!isSendWindow()) return { skipped: "outside_send_window" };
 
-  const cap = Number(await getConfig("automation_daily_cap")) || DEFAULT_DAILY_CAP;
+  const cap = await dailyCap();
   const openers = { direction: "OUT", kind: "OPENER" } as const;
   const [sentToday, last] = await Promise.all([
     prisma.leadMessage.count({ where: { ...openers, createdAt: { gte: startOfWibDay() } } }),

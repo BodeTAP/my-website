@@ -12,6 +12,8 @@ import { runScout, runSendOne } from "@/lib/automation/outreach";
 import { startOfWibDay } from "@/lib/automation/guards";
 import { clearConfigCache } from "@/lib/runtimeConfig";
 
+export const maxDuration = 60; // run_scout does several searches
+
 /** Call the WA gateway's admin API. The API key stays on the server. */
 async function gateway(path: string, init?: { method?: string; body?: unknown }) {
   const [url, key] = await Promise.all([getConfig("wa_gateway_url"), getConfig("wa_gateway_api_key")]);

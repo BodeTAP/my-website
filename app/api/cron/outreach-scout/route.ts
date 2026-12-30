@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getConfig } from "@/lib/runtimeConfig";
 import { runScout } from "@/lib/automation/outreach";
 
+export const maxDuration = 60; // several searches per run
+
 // Triggered by the VPS cron (Vercel free has no sub-daily cron).
 export async function GET(req: NextRequest) {
   const secret = await getConfig("cron_secret"); // admin setting, else env CRON_SECRET
