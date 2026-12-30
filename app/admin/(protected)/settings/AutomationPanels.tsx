@@ -480,7 +480,7 @@ export function WaGatewayPanel({
 export function LeadTargetPanel({ form, set, setText }: { form: Form; set: (k: string) => (e: ChangeEvent<HTMLInputElement>) => void; setText: (k: string) => (e: ChangeEvent<HTMLTextAreaElement>) => void }) {
   return (
     <div className="space-y-5">
-      <Field label="Target pencarian" hint="Satu baris per target, format: kata kunci | kota. Dipakai bergantian per hari. Kosong = klinik | Karawang.">
+      <Field label="Target pencarian" hint="Satu baris per target, format: kata kunci | kota. Dicari berurutan sampai antrean cukup untuk batas harian, maksimal 8 pencarian per hari. Kosong = klinik | Karawang.">
         <textarea value={form.automation_targets ?? ""} onChange={setText("automation_targets")} placeholder={"klinik | Karawang\nklinik gigi | Bekasi"} className={textareaCls} />
       </Field>
       <div className="grid gap-5 sm:grid-cols-2">

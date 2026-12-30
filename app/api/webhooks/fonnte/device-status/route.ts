@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { rejectFonnteWebhook } from "@/lib/fonnteWebhook";
 import { prisma } from "@/lib/prisma";
 
 type WebhookPayload = Record<string, unknown>;
@@ -64,6 +65,9 @@ function parseTimestamp(raw: unknown): Date {
 }
 
 export async function POST(req: NextRequest) {
+  const rejected = rejectFonnteWebhook(req);
+  if (rejected) return rejected;
+
   try {
     const payload = await readWebhookPayload(req);
 

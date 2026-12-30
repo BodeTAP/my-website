@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { rejectFonnteWebhook } from "@/lib/fonnteWebhook";
 import { handleInboundText } from "@/lib/waInbound";
 
 type WebhookPayload = Record<string, unknown>;
@@ -39,22 +40,9 @@ async function readWebhookPayload(req: NextRequest): Promise<WebhookPayload> {
   }
 }
 
-function webhookSecretMatches(req: NextRequest): boolean {
-  const expected = process.env.FONNTE_WEBHOOK_SECRET;
-  if (!expected) return true;
-
-  const provided =
-    req.headers.get("x-webhook-secret") ??
-    req.headers.get("x-fonnte-secret") ??
-    req.nextUrl.searchParams.get("secret");
-
-  return provided === expected;
-}
-
 export async function POST(req: NextRequest) {
-  if (!webhookSecretMatches(req)) {
-    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-  }
+  const rejected = rejectFonnteWebhook(req);
+  if (rejected) return rejected;
 
   try {
     const payload = await readWebhookPayload(req);

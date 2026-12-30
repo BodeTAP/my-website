@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { createTransaction, TripayItem } from "@/lib/tripay";
+import { getOrCreateCheckout } from "@/lib/invoicePayment";
 import { rateLimit, getClientIP } from "@/lib/rateLimit";
 import { sendWA, waMsg, normalizePhone } from "@/lib/whatsapp";
 import { getSiteSettings } from "@/lib/siteSettings";
@@ -37,62 +37,27 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (!invoice) return NextResponse.json({ error: "Invoice tidak ditemukan" }, { status: 404 });
   if (invoice.status === "PAID") return NextResponse.json({ error: "Invoice sudah lunas" }, { status: 400 });
 
-  // Return existing payment URL if available — still re-send WA so client has the link handy
-  if (invoice.paymentUrl && invoice.tripayRef) {
-    const phone = invoice.client.phone;
-    const name  = invoice.client.user.name ?? invoice.client.businessName;
-    if (phone) {
-      after(async () => {
-        await sendWA(
-          normalizePhone(phone),
-          waMsg.paymentInitiated(name, invoice.invoiceNo, invoice.amount, methodName, invoice.paymentUrl!),
-        );
-      });
-    }
-    return NextResponse.json({ paymentUrl: invoice.paymentUrl });
-  }
-
-  type StoredItem = { label: string; amount: number };
-  const stored = (invoice.lineItems as StoredItem[]) ?? [];
-  const orderItems: TripayItem[] = stored.length > 0 && stored.some(i => i.label)
-    ? stored.filter(i => i.label).map(i => ({ name: i.label, price: i.amount, quantity: 1 }))
-    : [{ name: invoice.description ?? "Jasa Pembuatan Website — MFWEB", price: invoice.amount, quantity: 1 }];
-
-  const clientName  = invoice.client.user.name ?? invoice.client.businessName;
-  const clientEmail = invoice.client.user.email;
-  const clientPhone = invoice.client.phone ?? undefined;
-
   try {
-    const tx = await createTransaction({
+    const checkout = await getOrCreateCheckout(invoice, {
       method,
-      merchantRef:   invoice.invoiceNo,
-      amount:        invoice.amount,
-      customerName:  clientName,
-      customerEmail: clientEmail,
-      customerPhone: clientPhone,
-      orderItems,
-      returnUrl:     `${siteUrl}/bayar/${encodeURIComponent(invoice.invoiceNo)}`,
-      callbackUrl:   `${siteUrl}/api/webhooks/tripay`,
-      expiredTime:   Math.floor(Date.now() / 1000) + Number.parseInt(settings.invoice_valid_days || "1", 10) * 86_400,
+      returnUrl:   `${siteUrl}/bayar/${encodeURIComponent(invoice.invoiceNo)}`,
+      callbackUrl: `${siteUrl}/api/webhooks/tripay`,
+      validDays:   Number.parseInt(settings.invoice_valid_days || "1", 10),
     });
 
-    await prisma.invoice.update({
-      where: { id: invoice.id },
-      data:  { tripayRef: tx.reference, paymentUrl: tx.checkout_url },
-    });
-
+    // Also re-sent for an existing checkout so the client has the link handy
     const phone = invoice.client.phone;
     const name  = invoice.client.user.name ?? invoice.client.businessName;
     if (phone) {
       after(async () => {
         await sendWA(
           normalizePhone(phone),
-          waMsg.paymentInitiated(name, invoice.invoiceNo, invoice.amount, methodName, tx.checkout_url, tx.pay_code),
+          waMsg.paymentInitiated(name, invoice.invoiceNo, invoice.amount, methodName, checkout.paymentUrl, checkout.payCode),
         );
       });
     }
 
-    return NextResponse.json({ paymentUrl: tx.checkout_url });
+    return NextResponse.json({ paymentUrl: checkout.paymentUrl });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Gagal membuat transaksi";
     console.error("[Tripay Public Pay] error:", msg);

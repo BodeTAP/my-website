@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { requireApiPermission } from "@/lib/permissions";
+import { withFonnteSecret } from "@/lib/fonnteWebhook";
 import { fonnteGetDeviceProfile, fonnteDisconnectDevice, fonnteGetQR, fonnteUpdateDevice } from "@/lib/fonnte";
 
 type Params = { params: Promise<{ token: string }> };
@@ -33,7 +34,11 @@ export async function PATCH(req: Request, { params }: Params) {
     return NextResponse.json({ error: "Nama dan nomor device wajib diisi." }, { status: 400 });
   }
 
-  const result = await fonnteUpdateDevice(decodeURIComponent(token), body);
+  const result = await fonnteUpdateDevice(decodeURIComponent(token), {
+    ...body,
+    webhook: withFonnteSecret(body.webhook),
+    webhookstatus: withFonnteSecret(body.webhookstatus),
+  });
   if (!result.status) {
     return NextResponse.json({ error: result.reason ?? "Gagal update device." }, { status: 400 });
   }

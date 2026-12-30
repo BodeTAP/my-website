@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { createInvoiceNo } from "@/lib/invoiceNumber";
 import { prisma } from "@/lib/prisma";
 
 async function getSessionClient() {
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
 
   if (!pkg) return NextResponse.json({ error: "Paket kredit tidak ditemukan" }, { status: 404 });
 
-  const invoiceNo = "PKG-" + Date.now().toString(36).toUpperCase();
+  const invoiceNo = createInvoiceNo("PKG");
   await prisma.invoice.create({
     data: {
       clientId,

@@ -1,6 +1,7 @@
 import { NextResponse, after } from "next/server";
 import { auth } from "@/lib/auth";
 import { requireApiPermission } from "@/lib/permissions";
+import { createInvoiceNo } from "@/lib/invoiceNumber";
 import { prisma } from "@/lib/prisma";
 import { sendWA, waMsg } from "@/lib/whatsapp";
 import { getSiteSettings, renderSettingTemplate } from "@/lib/siteSettings";
@@ -53,8 +54,7 @@ export async function POST(req: Request, { params }: Params) {
   // Auto-generate invoice number
   const settings = await getSiteSettings();
   const month = new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric" }).format(new Date());
-  const count = await prisma.invoice.count();
-  const invoiceNo = `${settings.invoice_prefix || "MNT"}-${String(count + 1).padStart(4, "0")}`;
+  const invoiceNo = createInvoiceNo(settings.invoice_prefix || "MNT");
 
   const dueDate = new Date();
   dueDate.setDate(dueDate.getDate() + Number.parseInt(settings.invoice_valid_days || "7", 10));

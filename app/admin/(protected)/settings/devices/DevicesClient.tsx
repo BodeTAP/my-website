@@ -1023,7 +1023,7 @@ export default function DevicesClient({
             <p className="text-slate-600 text-xs leading-relaxed">
               Setiap device memiliki token unik yang digunakan untuk broadcast. Token device disimpan di pengaturan Fonnte API Keys.
               Webhook device status dikonfigurasi di Fonnte Dashboard → Webhook → Device Status →
-              URL: <code className="bg-white border border-slate-200 px-1.5 py-0.5 rounded text-slate-800 text-xs font-mono">{process.env.NEXT_PUBLIC_SITE_URL}/api/webhooks/fonnte/device-status</code>
+              URL: <code className="bg-white border border-slate-200 px-1.5 py-0.5 rounded text-slate-800 text-xs font-mono">{process.env.NEXT_PUBLIC_SITE_URL}/api/webhooks/fonnte/device-status?secret=FONNTE_WEBHOOK_SECRET</code>
             </p>
           </div>
         </div>
