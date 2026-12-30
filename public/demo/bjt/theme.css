@@ -45,8 +45,8 @@ nav a:hover{color:#ffa4ae}
 .visit{margin:58px var(--pad);padding:3vw;border-radius:22px;gap:4vw}
 .visit img{max-height:300px}
 .faq{background:#f7f7f8}
-.testimonials{display:grid;grid-template-columns:1.05fr repeat(3,1fr);gap:18px;align-items:stretch;padding:68px var(--pad) 24px}
-.testimonials>div{align-self:center}
+.testimonials{display:grid;grid-template-columns:1.05fr minmax(0,3fr);gap:18px;align-items:stretch;padding:68px var(--pad) 24px}
+.testimonials>div:first-child{align-self:center}
 .testimonials h2{margin-bottom:17px;max-width:9ch}
 .testimonials a{font-size:14px}
 .testimonials a svg{width:17px;color:var(--red)}
@@ -69,8 +69,8 @@ footer .legal a{text-shadow:0 1px 3px #000}
  .choices button{transition:color .2s,background-color .2s}
 }
 @media(max-width:1100px){
- .testimonials{grid-template-columns:repeat(3,1fr)}
- .testimonials>div{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px}
+ .testimonials{grid-template-columns:minmax(0,1fr)}
+ .testimonials>div:first-child{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px}
  .testimonials h2{max-width:none;margin:0}
  footer .footergrid{grid-template-columns:1.1fr .8fr 1fr 1fr;gap:22px}
  footer .btn{font-size:13px;padding:13px 16px}
@@ -105,8 +105,8 @@ footer .legal a{text-shadow:0 1px 3px #000}
  .mast+.location iframe{min-height:280px}
  .visit{margin:34px 4vw;padding:20px;gap:24px}
  .visit .btn{font-size:14px}
- .testimonials{grid-template-columns:1fr;gap:12px;padding-top:40px}
- .testimonials>div{flex-wrap:wrap;margin-bottom:10px}
+ .testimonials{gap:12px;padding-top:40px}
+ .testimonials>div:first-child{flex-wrap:wrap;margin-bottom:10px}
  .testimonials figure{padding:18px}
  .testimonials figcaption{margin-top:10px}
  footer .footergrid{grid-template-columns:1fr 1fr;gap:24px 12px}
@@ -127,3 +127,24 @@ header.solid{background:#111319}
 .testimonials figcaption{flex-direction:column;align-items:start;gap:7px}
 @media(max-width:800px){.testimonials figcaption{flex-direction:row;align-items:center}}
 @media(max-width:370px){.album .thumbs span{font-size:10px}.album .thumbs button{min-width:0}.reach .phone{display:block;margin:16px 0 0}}
+
+.company{display:block;font-weight:800;letter-spacing:.12em;font-size:clamp(10px,1vw,13px);margin-bottom:14px;color:#fff}
+.company:before{content:"";display:inline-block;width:24px;border-top:2px solid #ff354e;margin-right:10px;vertical-align:middle}
+.map-frame{width:100%;height:440px;position:relative;background:#e9e8e5;border-radius:14px;overflow:hidden}
+.location .map-frame iframe{position:absolute;inset:0;display:block;width:100%;height:100%;min-height:0}
+#source{display:block;font-size:12px;color:#606169;margin-top:4px}
+.pager:not([hidden]){display:flex;gap:8px;margin-top:16px}
+.pager button{width:44px;height:44px;border-radius:50%;background:var(--ink);color:white}
+.pager button:first-child svg{transform:rotate(180deg)}
+.pager button:disabled{color:#717379;background:#eee}
+.pager button:hover:enabled{background:var(--red)}
+.review-track{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;min-width:0;overscroll-behavior-inline:contain}
+.review-track::-webkit-scrollbar{display:none}
+.review-track figure{flex:0 0 calc((100% - 32px)/3);min-width:0;scroll-snap-align:start;overflow-wrap:anywhere}
+.review-track figcaption a{display:flex;align-items:center;gap:8px;min-width:0}
+.review-track img{width:32px;height:32px;border-radius:50%}
+.review-track blockquote{max-height:12.8em;overflow:auto}
+.stars{font-size:17px}
+@media(max-width:900px){.review-track figure{flex-basis:calc(50% - 8px)}}
+@media(max-width:800px){.map-frame{height:clamp(300px,86vw,390px)}}
+@media(max-width:620px){.review-track figure{flex-basis:91%}.pager:not([hidden]){margin-top:0}.testimonials h2{font-size:28px}}

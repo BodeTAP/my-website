@@ -60,7 +60,7 @@ if('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: red
   target.classList.add('reveal')
   io.unobserve(target)
  }),{threshold:.08})
- document.querySelectorAll('.split>div,.booking,.services>div,.visit>div,.catalog h2,.strips figure,.location iframe').forEach((el,i)=>{
+ document.querySelectorAll('.split>div:not(.map-frame),.booking,.services>div,.visit>div,.catalog h2,.strips figure').forEach((el,i)=>{
   el.style.animationDelay=(el.closest('.strips')?i%4*75:0)+'ms'
   io.observe(el)
  })
@@ -86,3 +86,68 @@ function updateHeader(){header.classList.toggle('solid',window.scrollY>12)}
 updateHeader()
 addEventListener('scroll',updateHeader,{passive:true})
 addEventListener('pageshow',updateHeader)
+
+function setupReviews(section){
+ const track=section.querySelector('.review-track')
+ const pager=section.querySelector('.pager')
+ const [prev,next]=pager.children
+ function sync(){
+  const end=track.scrollWidth-track.clientWidth
+  pager.hidden=end<=1
+  prev.disabled=track.scrollLeft<=1
+  next.disabled=track.scrollLeft>=end-1
+ }
+ for(const button of [prev,next])button.onclick=()=>{
+  const step=track.children[1].offsetLeft-track.children[0].offsetLeft
+  track.scrollBy({left:button===prev?-step:step,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+ }
+ track.addEventListener('scroll',sync,{passive:true})
+ new ResizeObserver(sync).observe(track)
+ sync()
+ function element(tag,text){
+  const el=document.createElement(tag)
+  el.textContent=text
+  return el
+ }
+ function card(review){
+  const author=review.authorAttribution
+  const figure=document.createElement('figure')
+  const caption=document.createElement('figcaption')
+  const name=element(author.uri?'a':'b',author.displayName)
+  if(author.uri?.startsWith('https://'))name.href=author.uri
+  if(author.photoUri?.startsWith('https://')){
+   const photo=new Image(32,32)
+   photo.alt=''
+   photo.onerror=()=>photo.remove()
+   photo.src=author.photoUri
+   name.prepend(photo)
+  }
+  const stars=element(review.googleMapsUri?'a':'span','★'.repeat(review.rating))
+  stars.className='stars'
+  stars.setAttribute('aria-label',review.rating+' dari 5 bintang')
+  if(review.googleMapsUri?.startsWith('https://'))stars.href=review.googleMapsUri
+  caption.append(name,stars)
+  figure.append(element('blockquote',review.originalText.text),caption)
+  return figure
+ }
+ async function load(){
+  try{
+   const response=await fetch('/api/bjt/reviews',{cache:'no-store'})
+   if(!response.ok)return
+   const {rating,userRatingCount,reviews}=await response.json()
+   if(!Number.isFinite(rating)||!Number.isInteger(userRatingCount))return
+   const cards=reviews.filter(r=>r.originalText?.text && r.authorAttribution?.displayName).map(card)
+   document.querySelector('#score').textContent=rating.toLocaleString('id-ID',{minimumFractionDigits:1})+' dari '+userRatingCount+' ulasan'
+   document.querySelector('#source').textContent=cards.length?'Diurutkan menurut relevansi':'Lihat ulasan di Google Maps'
+   track.replaceChildren(...cards)
+   track.scrollLeft=0
+   sync()
+  }catch{/* Keep the dated excerpts when offline. */}
+ }
+ if(location.protocol==='file:')return
+ const observer=new IntersectionObserver(([entry])=>{
+  if(entry.isIntersecting){observer.disconnect();load()}
+ },{rootMargin:'600px'})
+ observer.observe(section)
+}
+document.querySelectorAll('.testimonials').forEach(setupReviews)
